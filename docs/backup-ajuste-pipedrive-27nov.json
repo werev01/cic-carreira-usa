@@ -1,0 +1,1022 @@
+[
+ {
+  "id": 194,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 178,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 171,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 168,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 156,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 145,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 134,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 130,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 118,
+  "antes": {
+   "origem": "Isca de Resume",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 117,
+  "antes": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 116,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 115,
+  "antes": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 113,
+  "antes": {
+   "origem": "Isca Método CARL",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 110,
+  "antes": {
+   "origem": "Isca de Resume",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 108,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 107,
+  "antes": {
+   "origem": "Isca Método CARL",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 103,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 102,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 101,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 100,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 99,
+  "antes": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 98,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 97,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 96,
+  "antes": {
+   "origem": "Isca Método CARL",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 95,
+  "antes": {
+   "origem": "Isca Método CARL",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 94,
+  "antes": {
+   "origem": "Isca Método CARL",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 92,
+  "antes": {
+   "origem": "Isca Método CARL",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 91,
+  "antes": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 90,
+  "antes": {
+   "origem": "Isca de Resume",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 87,
+  "antes": {
+   "origem": "Isca de Resume",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 80,
+  "antes": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 78,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 77,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 76,
+  "antes": {
+   "origem": "Isca",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 75,
+  "antes": {
+   "origem": "Isca",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 73,
+  "antes": {
+   "origem": "Isca",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 70,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 69,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 67,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 65,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 62,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica"
+  }
+ },
+ {
+  "id": 61,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 60,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 58,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 53,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica"
+  }
+ },
+ {
+  "id": 52,
+  "antes": {
+   "origem": null,
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 51,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 50,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "USD",
+   "value": 900.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica"
+  }
+ },
+ {
+  "id": 49,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 48,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica"
+  }
+ },
+ {
+  "id": 47,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica"
+  }
+ },
+ {
+  "id": 46,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 45,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica"
+  }
+ },
+ {
+  "id": 44,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "USD",
+   "value": 347.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica"
+  }
+ },
+ {
+  "id": 43,
+  "antes": {
+   "origem": "Isca",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 42,
+  "antes": {
+   "origem": "SE - Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 41,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 40,
+  "antes": {
+   "origem": "Black",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "Black 2026",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 39,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 38,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 37,
+  "antes": {
+   "origem": "Black",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "Black 2026",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 36,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 35,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 997.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 34,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2250.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 33,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 32,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 31,
+  "antes": {
+   "origem": "Black",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "Black 2026",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 30,
+  "antes": {
+   "origem": "Black",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "Black 2026",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 29,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 28,
+  "antes": {
+   "origem": "Black",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "Black 2026",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 27,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 26,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 25,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 24,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 23,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 22,
+  "antes": {
+   "origem": "Black",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "Black 2026",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 21,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 20,
+  "antes": {
+   "origem": "Black",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "Black 2026",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 19,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 18,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 17,
+  "antes": {
+   "origem": "Black",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "origem": "Black 2026",
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 16,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 15,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 14,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 13,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 12,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 11,
+  "antes": {
+   "origem": "Black",
+   "currency": "USD",
+   "value": 2000.0
+  },
+  "depois": {
+   "origem": "Black 2026"
+  }
+ },
+ {
+  "id": 8,
+  "antes": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 7,
+  "antes": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 5,
+  "antes": {
+   "origem": "Aplicação PASS (Bio)",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ },
+ {
+  "id": 4,
+  "antes": {
+   "origem": "SE Sessão Estratégica",
+   "currency": "BRL",
+   "value": 0.0
+  },
+  "depois": {
+   "currency": "USD"
+  }
+ }
+]
