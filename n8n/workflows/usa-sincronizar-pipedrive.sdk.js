@@ -3,7 +3,7 @@ import { workflow, node, trigger, ifElse, expr } from '@n8n/workflow-sdk';
 const PD_CRED = { pipedriveApi: { id: 'jH6lXMdB9QJRN7r0', name: '[USA] Pipedrive' } };
 const SB_CRED = { supabaseApi: { id: 'QVwLZnL576gsdQvp', name: '[USA] Supabase service role' } };
 
-const inicio = trigger({ type: 'n8n-nodes-base.scheduleTrigger', version: 1.2, config: { name: 'A cada 15 minutos', parameters: { rule: { interval: [{ field: 'minutes', minutesInterval: 15 }] } } } });
+const inicio = trigger({ type: 'n8n-nodes-base.scheduleTrigger', version: 1.2, config: { name: 'De hora em hora', parameters: { rule: { interval: [{ field: 'hours', hoursInterval: 1 }] } } } });
 
 const config = node({
   type: 'n8n-nodes-base.code',
@@ -18,7 +18,7 @@ const config = node({
 // gravar=false: só simula.
 const CFG = {
   gravar: false,
-  janela_horas: 2,
+  janela_horas: 3,
   supabase_url: 'https://rbduqzutjhwysctlqwlp.supabase.co'
 };
 return [{ json: CFG }];`
