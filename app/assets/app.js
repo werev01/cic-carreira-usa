@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-11-27a';
+  var BUILD = '2026-11-27b';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
