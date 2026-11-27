@@ -217,11 +217,17 @@ Sugestão de ordem. A etapa da Meta corre em paralelo desde o início.
 - 1:40 a 2:00: conferência (G6), painel de qualidade e acessos (G7). Domínio só se der tempo (G2).
 Se o tempo apertar, cortar nesta ordem: domínio próprio (usar o endereço padrão do GitHub Pages), aba Campanhas, e-mail de alertas (manter o painel), Visão geral. O que não se corta é a conferência de números.
 
-## 16b. O que já existe (27/11)
-- Supabase: projeto `cic-carreira-usa` (ref rbduqzutjhwysctlqwlp, sa-east-1, Micro), criado em 27/11 com OK do Matheus (G1). Migrations aplicadas: dashboard_v0, dados_iniciais, views_kpi, sql_mql_na_criacao, vw_qualidade. Advisors de segurança sem alerta.
+## 16b. O que já existe (27/11, 17h45)
+- Portal no ar: https://cic-carreirausa.werev.com.br (GitHub Pages do repositório público `werev01/cic-carreira-usa`, HTTPS). DNS: CNAME `cic-carreirausa` para `werev01.github.io` na zona werev.com.br (WHM da TurboCloud), criado pelo Matheus em 27/11 (G2).
+- Supabase: projeto `cic-carreira-usa` (ref rbduqzutjhwysctlqwlp, sa-east-1, Micro), criado em 27/11 com OK do Matheus (G1). Migrations 0001 a 0006 no repositório (schema, dados iniciais, views, sql_na_criacao, vw_qualidade, acesso por lista). Cadastro público desligado e Site URL apontando para o portal.
+- Acesso igual ao CIC da Martha: login sozinho não vê nada; o e-mail precisa estar ativo em `cic_acessos`. Liberado em 27/11: nirla@werev.com.br (Matheus). Para liberar alguém: inserir o e-mail em `cic_acessos` e convidar pelo Supabase Auth.
 - Regra extra de SQL: `sql_na_criacao` marca quem já nasceu SQL (caso dos importados do Clint). Importado que nasceu SQL não conta SQL; só conta se mudar depois.
-- n8n: `[USA] Recuperar · Pipedrive para Supabase` (inativo, gravar=false). Lê os negócios e o histórico com `all_changes=1` (sem isso o Pipedrive não devolve mudança de campo personalizado). Simulação de 27/11: 219 negócios, 699 eventos, 8 ganhos. Falta a credencial `[USA] Supabase service role` (tipo Supabase API), criada pelo Matheus ou pelo Mitsuo.
-- Portal: código pronto em `cic-carreira-usa/app` (login, Visão geral, Funil, Qualidade dos dados), testado com dados de exemplo. Falta criar o repositório e publicar (G2).
+- n8n (todos na pasta cic-carreira-usa, credenciais `[USA] Pipedrive` e `[USA] Supabase service role`):
+  - `[USA] Pipedrive · Negócio em tempo real`: ATIVO desde 27/11 (G3, decisões A1 B1 C1). O próprio nó registra o webhook de negócio no Pipedrive ao ativar e remove ao desativar. Busca o negócio e o histórico (`all_changes=1`) e grava; excluído no Pipedrive sai do banco.
+  - `[USA] Pipedrive · Sincronizar Supabase`: ATIVO, de hora em hora, olha os negócios alterados nas últimas 3h (rede de segurança).
+  - `[USA] Recuperar · Pipedrive para Supabase`: manual, gravar=false. Carga inicial gravada em 27/11 (219 negócios, 699 eventos).
+- Conferência (G6, parcial): 23/11 painel 26 optins, 2 vendas, US$ 3.150; Pipedrive 26 criados, 2 ganhos (900 + 2.250). 25/11 painel 17 optins, 3 vendas, US$ 997; Pipedrive 17 criados, 3 ganhos (997 + dois com valor 0). Falta: amostra de agendadas e realizadas com o Matheus e a verba (quando a Meta entrar).
+- Meta: em espera. A Meta bloqueou o usuário do Matheus por segurança. Caminho recomendado: acesso de parceiro (um admin do BM da Carreira USA atribui a conta de anúncios ao BM da WeRev com "Ver desempenho"); depois usuário do sistema e token no BM da WeRev. Não entrar na conta da Thais a partir do Brasil. Plano B: exportação do Gerenciador de Anúncios desde 20/11.
 
 ## 17. Pendências para validar depois
 - Qual isca é a "Isca" dos 10 importados do Clint (hoje "Isca (Clint)").
@@ -231,4 +237,5 @@ Se o tempo apertar, cortar nesta ordem: domínio próprio (usar o endereço padr
 - Se o pixel devolve landing_page_view.
 - Moeda e fuso da conta de anúncios.
 - Pipeline Webinar: detalhar por evento (origem com nome e data DDMMAA) em fase posterior.
-- Domínio do portal.
+- Negócio excluído antes de 27/11 que ainda esteja no banco (só some via webhook daqui para frente).
+- Acessos do time (G7): nomes e e-mails a liberar.
