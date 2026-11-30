@@ -227,15 +227,18 @@ Se o tempo apertar, cortar nesta ordem: domínio próprio (usar o endereço padr
   - `[USA] Pipedrive · Sincronizar Supabase`: ATIVO, de hora em hora, olha os negócios alterados nas últimas 3h (rede de segurança).
   - `[USA] Recuperar · Pipedrive para Supabase`: manual, gravar=false. Carga inicial gravada em 27/11 (219 negócios, 699 eventos).
 - Conferência (G6, parcial): 23/11 painel 26 optins, 2 vendas, US$ 3.150; Pipedrive 26 criados, 2 ganhos (900 + 2.250). 25/11 painel 17 optins, 3 vendas, US$ 997; Pipedrive 17 criados, 3 ganhos (997 + dois com valor 0). Falta: amostra de agendadas e realizadas com o Matheus e a verba (quando a Meta entrar).
-- Meta: em espera. A Meta bloqueou o usuário do Matheus por segurança. Caminho recomendado: acesso de parceiro (um admin do BM da Carreira USA atribui a conta de anúncios ao BM da WeRev com "Ver desempenho"); depois usuário do sistema e token no BM da WeRev. Não entrar na conta da Thais a partir do Brasil. Plano B: exportação do Gerenciador de Anúncios desde 20/11.
+- Meta (30/11): app integrado e credencial `[USA] Meta Ads` (token só com ads_read, API v27.0, nível de acesso de desenvolvimento, suficiente para 1 leitura por hora). Conta act_370047989114292 "01 - CA CARREIRA USA", USD, fuso America/New_York. Pixel devolve landing_page_view (Page Views e Connect Rate funcionam).
+  - `[USA] Meta · Insights diário`: ATIVO de hora em hora (G3), relê os últimos 7 dias por conjunto e dia, upsert em meta_insights_diario. Carga inicial de 20 a 30/11 gravada (US$ 949,83 até a manhã de 30/11).
+  - G4 aprovado em 30/11 (opção 1A): SE Maq03 (Análise Gratuita) para SE Sessão Estratégica; GD_WB_0912 para Eventos de pico; GD_SE_CAPTACAO_LEADS_IGFB_Q_NOVO_TYPE para Aplicação PASS (Bio), porque os leads caem no formulário do PASS; GNB_ISCA_LEADS_AUTO_Q_MIX_QUENTES para Isca de Resume. Eventos de pico e Isca de Resume passaram a roda_trafego=true. Isca Método CARL segue sem campanha (24 negócios sem UTM) e com alerta.
+  - G5 aprovado em 30/11 (2A): pago = utm_campaign igual a uma campanha da Meta com verba; o resto é orgânico.
+  - Fuso (3A): mídia fica no fuso da conta (NY, 2h atrás de Brasília); o Pipedrive segue Brasília. Aviso na tela do Funil. cic_config ganhou fuso_meta e meta_conta.
+  - Falta da conferência (G6): verba de 2 dias igual ao Gerenciador de Anúncios (25/11 = US$ 93,58; 29/11 = US$ 142,77 pela API).
 
 ## 17. Pendências para validar depois
 - Qual isca é a "Isca" dos 10 importados do Clint (hoje "Isca (Clint)").
-- Funil correto da campanha GD_SE_CAPTACAO_LEADS_IGFB_Q_NOVO_TYPE.
-- Se a Isca Método CARL roda tráfego pago e qual campanha.
+- Marketing: o nome da campanha GD_SE_CAPTACAO_LEADS_IGFB_Q_NOVO_TYPE diz SE, mas o link leva ao PASS (ligada ao PASS em 30/11).
+- Se a Isca Método CARL roda tráfego pago e qual campanha (hoje 24 negócios sem UTM).
 - Definição final de SQL (Qualificação ou etapa 3).
-- Se o pixel devolve landing_page_view.
-- Moeda e fuso da conta de anúncios.
 - Pipeline Webinar: detalhar por evento (origem com nome e data DDMMAA) em fase posterior.
 - Negócio excluído antes de 27/11 que ainda esteja no banco (só some via webhook daqui para frente).
 - Acessos do time (G7): nomes e e-mails a liberar.

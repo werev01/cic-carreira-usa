@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-11-27b';
+  var BUILD = '2026-11-30a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -381,6 +381,7 @@
       if (visao === 'geral') notas.push('Na visão Geral, os custos dividem a verba pelo total da linha (pago e orgânico). CAC Ads e ROAS usam só as vendas de origem paga.');
       if (String(cfg.data_inicio) > limitesMes(filtro.mes).iniMes) notas.push('O painel começa em ' + String(cfg.data_inicio).split('-').reverse().join('/') + ' (início do Pipedrive). Negócios importados do Clint não contam como optin nem MQL.');
       if (!linhas.some(function (r) { return +r.verba > 0; })) notas.push('Mídia da Meta ainda não carregada: verba, impressões, cliques e custos aparecem como zero ou "-".');
+      if (visao !== 'organico' && cfg.fuso_meta && cfg.fuso_meta !== cfg.fuso) notas.push('A mídia da Meta segue o fuso da conta de anúncios (Nova York, 2 horas atrás de Brasília): o gasto entre 0h e 2h de Brasília aparece no dia anterior. O Pipedrive segue o horário de Brasília.');
 
       $('painel').innerHTML = '<div class="painel-cabeca">' + selects(true) + '</div>' +
         (dias.length ? '<div class="tabela-rolagem g-rolagem"><table class="tabela matriz grade"><thead>' + cab + '</thead><tbody>' + corpo + '</tbody></table></div>' : '<p class="painel-msg">Sem dias para mostrar neste mês.</p>') +
