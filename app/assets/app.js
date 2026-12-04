@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-04a';
+  var BUILD = '2026-12-04b';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -284,7 +284,9 @@
     { rot: 'Custo Call Realizada', tipo: 'custo', v: function (b) { return usd(div(b.verba, b.realizadas)); } },
     { rot: 'CAC Ads (só vendas pagas)', tipo: 'custo', v: function (b) { return usd(div(b.verba, b.vendas_pago)); } },
     { rot: 'Ticket médio', v: function (b) { return usd(div(b.faturamento, b.vendas)); } },
-    { rot: 'ROAS (só faturamento pago)', tipo: 'custo', v: function (b) { return b.verba ? nf2.format(b.fat_pago / b.verba) + 'x' : '-'; } }
+    { rot: 'ROAS (só faturamento pago)', tipo: 'custo', v: function (b) { return b.verba ? nf2.format(b.fat_pago / b.verba) + 'x' : '-'; } },
+    { rot: 'CAC geral (todas as vendas)', tipo: 'custo', soGeral: true, v: function (b) { return usd(div(b.verba, b.vendas)); } },
+    { rot: 'ROAS geral (todo o faturamento)', tipo: 'custo', soGeral: true, v: function (b) { return b.verba ? nf2.format(b.faturamento / b.verba) + 'x' : '-'; } }
   ];
 
   // ---------- seletores ----------
@@ -341,7 +343,10 @@
     custo_sql:  { rot: 'Custo por SQL', fmt: 'usd', sentido: 'menor', custo: true, v: function (b) { return div(b.verba, b.sql); } },
     custo_real: { rot: 'Custo por Call Realizada', fmt: 'usd', sentido: 'menor', custo: true, v: function (b) { return div(b.verba, b.realizadas); } },
     cac:        { rot: 'CAC Ads', fmt: 'usd', sentido: 'menor', custo: true, dica: 'só vendas de origem paga', v: function (b) { return div(b.verba, b.vendas_pago); } },
-    roas:       { rot: 'ROAS', fmt: 'x', sentido: 'maior', custo: true, dica: 'só faturamento de origem paga', v: function (b) { return div(b.fat_pago, b.verba); } },
+    roas:       { rot: 'ROAS Ads', fmt: 'x', sentido: 'maior', custo: true, dica: 'só faturamento de origem paga', v: function (b) { return div(b.fat_pago, b.verba); } },
+    // 04/12 (Matheus): na visão Geral também aparecem CAC e ROAS gerais (verba contra todas as vendas, pagas e orgânicas)
+    cac_geral:  { rot: 'CAC geral', fmt: 'usd', sentido: 'menor', custo: true, soGeral: true, dica: 'verba ÷ todas as vendas', v: function (b) { return div(b.verba, b.vendas); } },
+    roas_geral: { rot: 'ROAS geral', fmt: 'x', sentido: 'maior', custo: true, soGeral: true, dica: 'todo o faturamento ÷ verba', v: function (b) { return div(b.faturamento, b.verba); } },
     ctr:        { rot: 'CTR', fmt: 'pct', sentido: 'maior', midia: true, v: function (b) { return div(b.cliques, b.impressoes); } },
     connect:    { rot: 'Connect Rate', fmt: 'pct', sentido: 'maior', midia: true, v: function (b) { return b.pv_tem ? div(b.page_views, b.cliques) : null; } },
     conv_pg:    { rot: 'Conversão da página', fmt: 'pct', sentido: 'maior', midia: true, v: function (b) { return b.pv_tem ? div(b.optin, b.page_views) : null; } },
@@ -361,11 +366,11 @@
     ticket:     { rot: 'Ticket médio', fmt: 'usd', sentido: 'maior', v: function (b) { return div(b.faturamento, b.vendas); } }
   };
   var HOME_COLUNAS = [
-    { titulo: 'Custo por etapa', sub: 'Quanto custou cada passo do funil', kpis: ['cpl', 'custo_mql', 'custo_sql', 'custo_real', 'cac'], soMidia: true },
+    { titulo: 'Custo por etapa', sub: 'Quanto custou cada passo do funil', kpis: ['cpl', 'custo_mql', 'custo_sql', 'custo_real', 'cac', 'cac_geral'], soMidia: true },
     { titulo: 'Taxa de passagem', sub: 'Conversão entre as etapas', kpis: ['ctr', 'connect', 'conv_pg', 'mql_optin', 'sql_optin', 'show_up', 'conv_venda'] },
     { titulo: 'Volume comercial', sub: 'Quantidade em cada etapa', kpis: ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'opp', 'vendas'] }
   ];
-  var HOME_COMPARATIVO = ['verba', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'opp', 'vendas', 'faturamento', 'cash', 'show_up', 'conv_venda', 'cpl', 'cac', 'roas'];
+  var HOME_COMPARATIVO = ['verba', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'opp', 'vendas', 'faturamento', 'cash', 'show_up', 'conv_venda', 'cpl', 'cac', 'cac_geral', 'roas', 'roas_geral'];
   var HOME_SERIES = [
     { kpi: 'vendas', rot: 'Vendas' }, { kpi: 'optin', rot: 'Leads (optin)' }, { kpi: 'faturamento', rot: 'Faturamento' }
   ];
@@ -514,7 +519,7 @@
         ? '<div class="h-dest-rot">Faturamento no período</div><div class="h-dest-val">' + esc(usd(A.faturamento)) + '</div>'
         : '<div class="h-dest-rot">Verba investida no período</div><div class="h-dest-val">' + esc(usd(A.verba)) + '</div>';
       var sub = esc(per.rotAtual) + (per.atual.length ? ' · ' + dm(per.atual[0]) + ' a ' + dm(per.atual[per.atual.length - 1]) + ' · ' + per.atual.length + ' dia' + (per.atual.length > 1 ? 's' : '') : '') + ' · ' + esc(nomeFunil(funil)) + ' · ' + VISOES[visao];
-      var mini = ['vendas', 'faturamento', 'cash', semMidia ? 'ticket' : 'roas'].map(function (k) {
+      var mini = ['vendas', 'faturamento', 'cash'].concat(semMidia ? ['ticket'] : (visao === 'geral' ? ['roas', 'roas_geral'] : ['roas'])).map(function (k) {
         var a = KPIS[k].v(A), vr = variacao(k, a, KPIS[k].v(B));
         var extra = k === 'cash' && A.faturamento ? '<span class="h-mini-sub">' + pct(div(A.cash, A.faturamento)) + ' coletado</span>' : '';
         return '<div class="h-mini"><span class="h-mini-rot">' + esc(KPIS[k].rot) + '</span><span class="h-mini-val">' + esc(fmtKpi(k, a)) + '</span>' + extra +
@@ -526,7 +531,7 @@
 
       // 3 colunas
       h += '<div class="h-colunas' + (semMidia ? ' h-colunas-2' : '') + '">' + HOME_COLUNAS.map(function (col) {
-        var ks = col.kpis.filter(function (k) { return !(semMidia && (KPIS[k].midia || KPIS[k].custo)); });
+        var ks = col.kpis.filter(function (k) { return !(semMidia && (KPIS[k].midia || KPIS[k].custo)) && !(KPIS[k].soGeral && visao !== 'geral'); });
         if (!ks.length) return '';
         return '<section class="h-col"><header class="h-col-topo"><h2>' + esc(col.titulo) + '</h2><p>' + esc(col.sub) + '</p></header>' + ks.map(function (k) {
           var a = KPIS[k].v(A), vr = variacao(k, a, KPIS[k].v(B));
@@ -576,7 +581,7 @@
         }).join('') + '</div></section>';
 
       // comparativo
-      var compKs = HOME_COMPARATIVO.filter(function (k) { return !(semMidia && (KPIS[k].midia || KPIS[k].custo)); });
+      var compKs = HOME_COMPARATIVO.filter(function (k) { return !(semMidia && (KPIS[k].midia || KPIS[k].custo)) && !(KPIS[k].soGeral && visao !== 'geral'); });
       h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Comparativo · ' + esc(per.rotAtual) + ' contra ' + esc(per.rotAnt) + '</h2><p>' +
         (comparar === 'mes' ? 'Mês selecionado contra o mês anterior.' : 'Últimos 7 dias (com hoje) contra os 7 dias antes deles.') + '</p></header>' +
         '<div class="tabela-rolagem"><table class="tabela h-comp"><thead><tr><th>Indicador</th><th>' + esc(per.curto[0]) + '<span class="h-dias">' + per.ant.length + ' dia' + (per.ant.length === 1 ? '' : 's') + '</span></th><th>' + esc(per.curto[1]) + '<span class="h-dias">' + per.atual.length + ' dia' + (per.atual.length === 1 ? '' : 's') + '</span></th><th>Variação</th></tr></thead><tbody>' +
@@ -606,7 +611,7 @@
       h += '</section>';
 
       var notas = [];
-      if (visao === 'geral' && !semMidia) notas.push('Na visão Geral, os custos dividem a verba pelo total (pago e orgânico). CAC Ads e ROAS usam só as vendas de origem paga.');
+      if (visao === 'geral' && !semMidia) notas.push('Na visão Geral, os custos dividem a verba pelo total (pago e orgânico). CAC Ads e ROAS Ads usam só as vendas de origem paga; CAC geral e ROAS geral usam todas as vendas.');
       if (visao !== 'organico' && cfg.fuso_meta && cfg.fuso_meta !== cfg.fuso) notas.push('A mídia da Meta segue o fuso de Nova York (2 horas atrás de Brasília). O Pipedrive segue Brasília.');
       if (!linhas.some(function (r) { return r.opp != null; })) notas.push('OPP ainda não aparece: falta atualizar o banco (migration 0008).');
       h += notas.map(function (n) { return '<p class="nota">' + esc(n) + '</p>'; }).join('');
@@ -635,7 +640,7 @@
         s.dias.push(d);
       });
       var visao = filtro.visao, funil = filtro.funil;
-      var linhasVis = LINHAS.filter(function (l) { return !(visao === 'organico' && (l.tipo === 'midia' || l.tipo === 'custo')); });
+      var linhasVis = LINHAS.filter(function (l) { return !(visao === 'organico' && (l.tipo === 'midia' || l.tipo === 'custo')) && !(l.soGeral && visao !== 'geral'); });
       // colunas: dias (se a semana estiver aberta) + total da semana; depois o total do mês
       var cols = [];
       semanas.forEach(function (s) {
@@ -672,7 +677,7 @@
       }).join('');
 
       var notas = [];
-      if (visao === 'geral') notas.push('Na visão Geral, os custos dividem a verba pelo total da linha (pago e orgânico). CAC Ads e ROAS usam só as vendas de origem paga.');
+      if (visao === 'geral') notas.push('Na visão Geral, os custos dividem a verba pelo total da linha (pago e orgânico). CAC Ads e ROAS Ads usam só as vendas de origem paga; CAC geral e ROAS geral usam todas as vendas.');
       if (String(cfg.data_inicio) > limitesMes(filtro.mes).iniMes) notas.push('O painel começa em ' + String(cfg.data_inicio).split('-').reverse().join('/') + ' (início do Pipedrive). Negócios importados do Clint não contam como optin nem MQL.');
       if (!linhas.some(function (r) { return +r.verba > 0; })) notas.push('Mídia da Meta ainda não carregada: verba, impressões, cliques e custos aparecem como zero ou "-".');
       if (visao !== 'organico' && cfg.fuso_meta && cfg.fuso_meta !== cfg.fuso) notas.push('A mídia da Meta segue o fuso da conta de anúncios (Nova York, 2 horas atrás de Brasília): o gasto entre 0h e 2h de Brasília aparece no dia anterior. O Pipedrive segue o horário de Brasília.');
@@ -703,8 +708,10 @@
         ['Vendas', function (b) { return int(b.vendas); }], ['Faturamento', function (b) { return usd(b.faturamento); }],
         ['Cash Collected', function (b) { return usd(b.cash); }],
         ['CPL', function (b) { return usd(div(b.verba, b.optin)); }, true], ['CAC Ads', function (b) { return usd(div(b.verba, b.vendas_pago)); }, true],
-        ['ROAS', function (b) { return b.verba ? nf2.format(b.fat_pago / b.verba) + 'x' : '-'; }, true]
-      ].filter(function (c) { return !(semCusto && c[2]); });
+        ['ROAS', function (b) { return b.verba ? nf2.format(b.fat_pago / b.verba) + 'x' : '-'; }, true],
+        ['CAC geral', function (b) { return usd(div(b.verba, b.vendas)); }, true, true],
+        ['ROAS geral', function (b) { return b.verba ? nf2.format(b.faturamento / b.verba) + 'x' : '-'; }, true, true]
+      ].filter(function (c) { return !(semCusto && c[2]) && !(c[3] && visao !== 'geral'); });
       var linhaHtml = function (nome, b, id, cls) {
         return '<tr class="' + (cls || '') + '"' + (id ? ' data-funil="' + esc(id) + '"' : '') + '><th>' + esc(nome) + '</th>' +
           colunas.map(function (c) { return '<td>' + esc(c[1](b)) + '</td>'; }).join('') + '</tr>';
