@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-04b';
+  var BUILD = '2026-12-04c';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -26,6 +26,10 @@
   var funis = [];
   var cache = {};             // mes -> linhas da vw_kpi_dia
   var filtro = { funil: 'todos', visao: 'geral', mes: null };
+  // Eventos de pico em "Todos os funis": 'com' soma no total (padrão, doc 17 decisão 6), 'sem' tira do total.
+  // O id vem da vw_negocios (pipeline de eventos de pico vira o funil 'eventos-de-pico').
+  var FUNIL_EVENTOS = 'eventos-de-pico';
+  var eventosTotal = ler('cic-usa-eventos') === 'sem' ? 'sem' : 'com';
   var semanasFechadas = {};
 
   $('build-acesso').textContent = 'build ' + BUILD;
@@ -234,6 +238,7 @@
     linhas.forEach(function (r) {
       if (!set[r.dia]) return;
       if (funil !== 'todos' && r.funil_id !== funil) return;
+      if (funil === 'todos' && eventosTotal === 'sem' && r.funil_id === FUNIL_EVENTOS) return;
       var pago = r.tipo === 'trafego';
       if (pago) {
         b.verba += +r.verba || 0; b.impressoes += +r.impressoes || 0; b.cliques += +r.cliques || 0;
@@ -300,12 +305,19 @@
     return out.reverse();
   }
   function rotuloMes(mes) { var p = mes.split('-'); return MESES[+p[1] - 1] + ' de ' + p[0]; }
+  function seletorEventos(sempre) {
+    if ((!sempre && filtro.funil !== 'todos') || !funis.some(function (f) { return f.id === FUNIL_EVENTOS; })) return '';
+    return '<label class="seletor">Eventos de pico <select id="f-eventos">' +
+      '<option value="com"' + (eventosTotal === 'com' ? ' selected' : '') + '>Somar no total</option>' +
+      '<option value="sem"' + (eventosTotal === 'sem' ? ' selected' : '') + '>Tirar do total</option></select></label>';
+  }
   function selects(comFunil) {
     var h = '<div class="filtros">';
     if (comFunil) {
       h += '<label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
         funis.map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
     }
+    h += seletorEventos(!comFunil);
     h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
       return '<option value="' + k + '"' + (filtro.visao === k ? ' selected' : '') + '>' + VISOES[k] + '</option>'; }).join('') + '</select></label>';
     h += '<label class="seletor">Mês <select id="f-mes">' + opcoesMes().map(function (m) {
@@ -313,6 +325,8 @@
     return h + '</div>';
   }
   function ligarSelects(render) {
+    var fe = $('f-eventos');
+    if (fe) fe.addEventListener('change', function () { eventosTotal = fe.value; guardar('cic-usa-eventos', eventosTotal); render(); });
     ['f-funil', 'f-visao', 'f-mes'].forEach(function (id) {
       var el = $(id); if (!el) return;
       el.addEventListener('change', function () {
@@ -470,6 +484,7 @@
     var h = '<div class="filtros">';
     h += '<label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
       funis.map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
+    h += seletorEventos();
     h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
       return '<option value="' + k + '"' + (filtro.visao === k ? ' selected' : '') + '>' + VISOES[k] + '</option>'; }).join('') + '</select></label>';
     h += '<label class="seletor">Período <select id="f-comparar">' +
@@ -518,7 +533,7 @@
       var destaque = semMidia
         ? '<div class="h-dest-rot">Faturamento no período</div><div class="h-dest-val">' + esc(usd(A.faturamento)) + '</div>'
         : '<div class="h-dest-rot">Verba investida no período</div><div class="h-dest-val">' + esc(usd(A.verba)) + '</div>';
-      var sub = esc(per.rotAtual) + (per.atual.length ? ' · ' + dm(per.atual[0]) + ' a ' + dm(per.atual[per.atual.length - 1]) + ' · ' + per.atual.length + ' dia' + (per.atual.length > 1 ? 's' : '') : '') + ' · ' + esc(nomeFunil(funil)) + ' · ' + VISOES[visao];
+      var sub = esc(per.rotAtual) + (per.atual.length ? ' · ' + dm(per.atual[0]) + ' a ' + dm(per.atual[per.atual.length - 1]) + ' · ' + per.atual.length + ' dia' + (per.atual.length > 1 ? 's' : '') : '') + ' · ' + esc(nomeFunil(funil)) + (funil === 'todos' && eventosTotal === 'sem' ? ' (sem eventos de pico)' : '') + ' · ' + VISOES[visao];
       var mini = ['vendas', 'faturamento', 'cash'].concat(semMidia ? ['ticket'] : (visao === 'geral' ? ['roas', 'roas_geral'] : ['roas'])).map(function (k) {
         var a = KPIS[k].v(A), vr = variacao(k, a, KPIS[k].v(B));
         var extra = k === 'cash' && A.faturamento ? '<span class="h-mini-sub">' + pct(div(A.cash, A.faturamento)) + ' coletado</span>' : '';
@@ -547,7 +562,7 @@
       if (funil === 'todos') {
         var comDados = {};
         linhas.forEach(function (r) { if (per.atual.indexOf(r.dia) >= 0) comDados[r.funil_id] = 1; });
-        var lista = funis.filter(function (f) { return comDados[f.id]; }).map(function (f) { return { f: f, b: somar(linhas, per.atual, f.id, visao) }; })
+        var lista = funis.filter(function (f) { return comDados[f.id] && !(eventosTotal === 'sem' && f.id === FUNIL_EVENTOS); }).map(function (f) { return { f: f, b: somar(linhas, per.atual, f.id, visao) }; })
           .filter(function (x) { return ADITIVOS.some(function (k) { return x.b[k]; }); })
           .sort(function (a, b) { return (b.b.optin - a.b.optin) || (b.b.vendas - a.b.vendas); });
         var maxL = Math.max.apply(null, lista.map(function (x) { return x.b.optin; }).concat([1]));
@@ -717,11 +732,11 @@
           colunas.map(function (c) { return '<td>' + esc(c[1](b)) + '</td>'; }).join('') + '</tr>';
       };
       var total = somar(linhas, dias, 'todos', visao);
-      var corpo = lista.map(function (f) {
+      var corpo = lista.filter(function (f) { return !(eventosTotal === 'sem' && f.id === FUNIL_EVENTOS); }).map(function (f) {
         var b = somar(linhas, dias, f.id, visao);
         var vazio = !ADITIVOS.some(function (k) { return b[k]; });
         return linhaHtml(f.nome, b, f.id, 'vg-linha' + (vazio ? ' fraco' : ''));
-      }).join('') + linhaHtml('Total', total, null, 'vg-total');
+      }).join('') + linhaHtml(eventosTotal === 'sem' ? 'Total (sem eventos de pico)' : 'Total', total, null, 'vg-total');
       $('painel').innerHTML = '<div class="painel-cabeca">' + selects(false) + '</div>' +
         '<p class="periodo">' + esc(rotuloMes(filtro.mes)) + ' · ' + VISOES[visao] + (dias.length ? ' · ' + dias[0].split('-').reverse().join('/') + ' a ' + dias[dias.length - 1].split('-').reverse().join('/') : '') + '</p>' +
         '<div class="tabela-rolagem"><table class="tabela matriz visao-geral"><thead><tr><th>Funil</th>' + colunas.map(function (c) { return '<th>' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>' + corpo + '</tbody></table></div>' +
