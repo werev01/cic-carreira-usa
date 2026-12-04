@@ -7,10 +7,11 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-11-30a';
+  var BUILD = '2026-12-04a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
+    inicio:    { rotulo: 'Início',             desc: 'Resumo do período: custo, passagem e volume do funil, evolução e comparativo.', ic: 'inicio' },
     visao:     { rotulo: 'Visão geral',        desc: 'Uma linha por funil com os números do mês.', ic: 'visao' },
     funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial.', ic: 'funil' },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
@@ -129,7 +130,7 @@
       sb.auth.getSession().then(function (s) { entrar(s.data.session); });
     });
   });
-  function sair() { sb.auth.signOut().then(function () { cache = {}; usuario = null; mostrarAcesso('v-login'); }); }
+  function sair() { sb.auth.signOut().then(function () { cache = {}; tudo = null; homeExtra = null; usuario = null; mostrarAcesso('v-login'); }); }
   $('btn-sair').addEventListener('click', sair);
   $('sair-sem-acesso').addEventListener('click', sair);
 
@@ -189,12 +190,13 @@
   function rota() {
     var h = (location.hash || '').replace(/^#\/?/, '');
     if (/access_token|error_description|type=/.test(h)) h = '';
-    var tela = TELAS[h] ? h : 'visao';
+    var tela = TELAS[h] ? h : 'inicio';
     Array.prototype.forEach.call(document.querySelectorAll('#menu a'), function (a) { a.classList.toggle('ativo', a.dataset.tela === tela); });
     $('tela-titulo').textContent = TELAS[tela].rotulo;
     $('tela-desc').textContent = TELAS[tela].desc;
     $('lateral').classList.remove('aberta');
-    if (tela === 'visao') telaVisao();
+    if (tela === 'inicio') telaInicio();
+    else if (tela === 'visao') telaVisao();
     else if (tela === 'funil') telaFunil();
     else telaQualidade();
   }
@@ -219,7 +221,7 @@
       return cache[mes];
     });
   }
-  var ADITIVOS = ['verba', 'impressoes', 'cliques', 'page_views', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash'];
+  var ADITIVOS = ['verba', 'impressoes', 'cliques', 'page_views', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp'];
   function zerado() {
     var b = { pv_tem: false, vendas_pago: 0, fat_pago: 0 };
     ADITIVOS.forEach(function (k) { b[k] = 0; });
@@ -240,7 +242,8 @@
       }
       if (visao === 'trafego' && !pago) return;
       if (visao === 'organico' && pago) return;
-      ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash'].forEach(function (k) { b[k] += +r[k] || 0; });
+      ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp'].forEach(function (k) { b[k] += +r[k] || 0; });
+      if (r.opp != null) b.opp_tem = true;
     });
     if (visao === 'organico') { b.verba = b.impressoes = b.cliques = b.page_views = 0; b.pv_tem = false; }
     return b;
@@ -325,6 +328,297 @@
     if (l.ini > l.fim) return out;
     for (var d = dataDe(l.ini); iso(d) <= l.fim; d.setDate(d.getDate() + 1)) out.push(iso(d));
     return out;
+  }
+
+  // ---------- tela Início (Home) · doc 17 ----------
+  // Indicadores da Home: um lugar só, usado nos cards, no comparativo e (quando existir) nas referências e metas.
+  // sentido: 'menor' = quanto menor melhor (custos); 'maior' = quanto maior melhor; 'neutro' = sem juízo (verba).
+  // fmt: usd | int | pct | x. midia/custo: some na visão Orgânico.
+  var KPIS = {
+    verba:      { rot: 'Verba', fmt: 'usd', sentido: 'neutro', midia: true, v: function (b) { return b.verba; } },
+    cpl:        { rot: 'CPL', fmt: 'usd', sentido: 'menor', custo: true, v: function (b) { return div(b.verba, b.optin); } },
+    custo_mql:  { rot: 'Custo por MQL', fmt: 'usd', sentido: 'menor', custo: true, v: function (b) { return div(b.verba, b.mql); } },
+    custo_sql:  { rot: 'Custo por SQL', fmt: 'usd', sentido: 'menor', custo: true, v: function (b) { return div(b.verba, b.sql); } },
+    custo_real: { rot: 'Custo por Call Realizada', fmt: 'usd', sentido: 'menor', custo: true, v: function (b) { return div(b.verba, b.realizadas); } },
+    cac:        { rot: 'CAC Ads', fmt: 'usd', sentido: 'menor', custo: true, dica: 'só vendas de origem paga', v: function (b) { return div(b.verba, b.vendas_pago); } },
+    roas:       { rot: 'ROAS', fmt: 'x', sentido: 'maior', custo: true, dica: 'só faturamento de origem paga', v: function (b) { return div(b.fat_pago, b.verba); } },
+    ctr:        { rot: 'CTR', fmt: 'pct', sentido: 'maior', midia: true, v: function (b) { return div(b.cliques, b.impressoes); } },
+    connect:    { rot: 'Connect Rate', fmt: 'pct', sentido: 'maior', midia: true, v: function (b) { return b.pv_tem ? div(b.page_views, b.cliques) : null; } },
+    conv_pg:    { rot: 'Conversão da página', fmt: 'pct', sentido: 'maior', midia: true, v: function (b) { return b.pv_tem ? div(b.optin, b.page_views) : null; } },
+    mql_optin:  { rot: 'MQL / Optin', fmt: 'pct', sentido: 'maior', v: function (b) { return div(b.mql, b.optin); } },
+    sql_optin:  { rot: 'SQL / Optin', fmt: 'pct', sentido: 'maior', v: function (b) { return div(b.sql, b.optin); } },
+    show_up:    { rot: 'Show up', fmt: 'pct', sentido: 'maior', v: function (b) { return div(b.realizadas, b.agendadas); } },
+    conv_venda: { rot: 'Conversão de venda', fmt: 'pct', sentido: 'maior', v: function (b) { return div(b.vendas, b.realizadas); } },
+    optin:      { rot: 'Lead (optin)', fmt: 'int', sentido: 'maior', v: function (b) { return b.optin; } },
+    mql:        { rot: 'MQL', fmt: 'int', sentido: 'maior', v: function (b) { return b.mql; } },
+    sql:        { rot: 'SQL', fmt: 'int', sentido: 'maior', v: function (b) { return b.sql; } },
+    agendadas:  { rot: 'Call Agendada', fmt: 'int', sentido: 'maior', v: function (b) { return b.agendadas; } },
+    realizadas: { rot: 'Call Realizada', fmt: 'int', sentido: 'maior', v: function (b) { return b.realizadas; } },
+    opp:        { rot: 'OPP', fmt: 'int', sentido: 'maior', v: function (b) { return b.opp_tem ? b.opp : null; } },
+    vendas:     { rot: 'Vendas', fmt: 'int', sentido: 'maior', v: function (b) { return b.vendas; } },
+    faturamento:{ rot: 'Faturamento', fmt: 'usd', sentido: 'maior', v: function (b) { return b.faturamento; } },
+    cash:       { rot: 'Cash Collected', fmt: 'usd', sentido: 'maior', v: function (b) { return b.cash; } },
+    ticket:     { rot: 'Ticket médio', fmt: 'usd', sentido: 'maior', v: function (b) { return div(b.faturamento, b.vendas); } }
+  };
+  var HOME_COLUNAS = [
+    { titulo: 'Custo por etapa', sub: 'Quanto custou cada passo do funil', kpis: ['cpl', 'custo_mql', 'custo_sql', 'custo_real', 'cac'], soMidia: true },
+    { titulo: 'Taxa de passagem', sub: 'Conversão entre as etapas', kpis: ['ctr', 'connect', 'conv_pg', 'mql_optin', 'sql_optin', 'show_up', 'conv_venda'] },
+    { titulo: 'Volume comercial', sub: 'Quantidade em cada etapa', kpis: ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'opp', 'vendas'] }
+  ];
+  var HOME_COMPARATIVO = ['verba', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'opp', 'vendas', 'faturamento', 'cash', 'show_up', 'conv_venda', 'cpl', 'cac', 'roas'];
+  var HOME_SERIES = [
+    { kpi: 'vendas', rot: 'Vendas' }, { kpi: 'optin', rot: 'Leads (optin)' }, { kpi: 'faturamento', rot: 'Faturamento' }
+  ];
+  var homeExtra = null;    // { refs, metas, qualidade }
+  var tudo = null;         // vw_kpi_dia desde o início do painel
+  var comparar = ler('cic-usa-comparar') || 'mes';
+
+  function fmtKpi(k, v) {
+    if (v == null || (typeof v === 'number' && !isFinite(v))) return '-';
+    var f = KPIS[k].fmt;
+    if (f === 'usd') return usd(v);
+    if (f === 'pct') return pct(v);
+    if (f === 'x') return nf2.format(v) + 'x';
+    return int(v);
+  }
+  // variação: % para números e custos; pontos percentuais para taxas
+  function variacao(k, atual, ant) {
+    if (atual == null || ant == null) return null;
+    var f = KPIS[k].fmt;
+    if (f === 'pct') return { txt: (atual - ant >= 0 ? '+' : '') + nf1.format((atual - ant) * 100) + ' p.p.', d: atual - ant };
+    if (!ant) return null;
+    var d = (atual - ant) / Math.abs(ant);
+    return { txt: (d >= 0 ? '+' : '') + nf0.format(d * 100) + '%', d: d };
+  }
+  function classeVar(k, d) {
+    if (d == null || Math.abs(d) < 0.0005) return 'v-igual';
+    var s = KPIS[k].sentido;
+    if (s === 'neutro') return 'v-neutro';
+    return ((d > 0) === (s === 'maior')) ? 'v-bom' : 'v-ruim';
+  }
+  // semáforo: só existe se houver referência cadastrada (tabela kpi_referencias)
+  function semaforo(k, v, funil) {
+    if (v == null || !homeExtra || !homeExtra.refs.length) return '';
+    var r = homeExtra.refs.filter(function (x) { return x.kpi === k && x.funil_id === funil; })[0] ||
+            homeExtra.refs.filter(function (x) { return x.kpi === k && x.funil_id == null; })[0];
+    if (!r) return '';
+    var menor = r.sentido === 'menor_melhor';
+    if (menor ? v <= +r.bom : v >= +r.bom) return 's-bom';
+    if (menor ? v <= +r.aceitavel : v >= +r.aceitavel) return 's-ok';
+    return 's-ruim';
+  }
+  function refTexto(k, funil) {
+    if (!homeExtra || !homeExtra.refs.length) return '';
+    var r = homeExtra.refs.filter(function (x) { return x.kpi === k && (x.funil_id === funil || x.funil_id == null); })[0];
+    if (!r) return '';
+    return 'Ref.: ' + (r.sentido === 'menor_melhor' ? '< ' : '> ') + fmtKpi(k, +r.bom);
+  }
+
+  function carregarTudo() {
+    if (tudo) return Promise.resolve(tudo);
+    return sb.from('vw_kpi_dia').select('*').gte('dia', String(cfg.data_inicio || '2026-11-20')).limit(50000).then(function (r) {
+      if (r.error) throw r.error;
+      tudo = r.data || [];
+      return tudo;
+    });
+  }
+  function carregarExtra() {
+    if (homeExtra) return Promise.resolve(homeExtra);
+    // tabelas novas (migration 0008): se ainda não existirem, a Home funciona sem elas
+    var seguro = function (q) { return q.then(function (r) { return r.error ? [] : (r.data || []); }, function () { return []; }); };
+    return Promise.all([
+      seguro(sb.from('kpi_referencias').select('kpi,funil_id,sentido,bom,aceitavel')),
+      seguro(sb.from('metas').select('mes,kpi,funil_id,valor')),
+      sb.from('vw_qualidade').select('alerta', { count: 'exact', head: true }).then(function (r) { return r.error ? null : r.count; }, function () { return null; })
+    ]).then(function (rr) { homeExtra = { refs: rr[0], metas: rr[1], qualidade: rr[2] }; return homeExtra; });
+  }
+
+  function diasEntre(ini, fim) {
+    var out = [];
+    if (ini > fim) return out;
+    for (var d = dataDe(ini); iso(d) <= fim; d.setDate(d.getDate() + 1)) out.push(iso(d));
+    return out;
+  }
+  function mesAnterior(mes) { var p = mes.split('-'), y = +p[0], m = +p[1] - 1; if (m < 1) { m = 12; y--; } return y + '-' + String(m).padStart(2, '0'); }
+  function dm(s) { var p = s.split('-'); return p[2] + '/' + p[1]; }
+  // período atual e de comparação
+  function periodos() {
+    var d0 = String(cfg.data_inicio || '2026-11-20'), hoje = hojeLocal();
+    if (comparar === '7d') {
+      var h = dataDe(hoje), a = new Date(h); a.setDate(a.getDate() - 6);
+      var b = new Date(a); b.setDate(b.getDate() - 1); var c = new Date(b); c.setDate(c.getDate() - 6);
+      var atual = diasEntre(iso(a) < d0 ? d0 : iso(a), hoje);
+      var ant = diasEntre(iso(c) < d0 ? d0 : iso(c), iso(b));
+      return { atual: atual, ant: ant, rotAtual: 'Últimos 7 dias', rotAnt: '7 dias anteriores',
+               curto: ['7 dias ant.', 'últ. 7 dias'], parcial: ant.length < 7 };
+    }
+    var mes = filtro.mes, ma = mesAnterior(mes);
+    var atualM = diasDoPeriodo(mes), antM = ma.slice(0, 7) >= d0.slice(0, 7) ? diasDoPeriodo(ma) : [];
+    var lm = limitesMes(mes), la = limitesMes(ma);
+    var parcialAtual = lm.fim < lm.fimMes || lm.ini > lm.iniMes, parcialAnt = !antM.length || la.ini > la.iniMes;
+    return { atual: atualM, ant: antM, rotAtual: rotuloMes(mes), rotAnt: rotuloMes(ma),
+             curto: [rotuloMes(ma).split(' ')[0].slice(0, 3).toUpperCase() + '/' + ma.slice(2, 4), rotuloMes(mes).split(' ')[0].slice(0, 3).toUpperCase() + '/' + mes.slice(2, 4)],
+             parcial: parcialAtual || parcialAnt, parcialAtual: parcialAtual, parcialAnt: parcialAnt, mesAnt: ma };
+  }
+
+  function seletoresInicio() {
+    var h = '<div class="filtros">';
+    h += '<label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
+      funis.map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
+    h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
+      return '<option value="' + k + '"' + (filtro.visao === k ? ' selected' : '') + '>' + VISOES[k] + '</option>'; }).join('') + '</select></label>';
+    h += '<label class="seletor">Período <select id="f-comparar">' +
+      '<option value="mes"' + (comparar === 'mes' ? ' selected' : '') + '>Mês, contra o mês anterior</option>' +
+      '<option value="7d"' + (comparar === '7d' ? ' selected' : '') + '>Últimos 7 dias, contra os 7 anteriores</option></select></label>';
+    if (comparar === 'mes') h += '<label class="seletor">Mês <select id="f-mes">' + opcoesMes().map(function (m) {
+      return '<option value="' + m + '"' + (filtro.mes === m ? ' selected' : '') + '>' + rotuloMes(m) + '</option>'; }).join('') + '</select></label>';
+    return h + '</div>';
+  }
+
+  // gráfico de linha simples (SVG) para a evolução semanal
+  function graficoSemanal(pontos, k, meta) {
+    var W = 360, H = 150, pe = 28, pd = 34, pt = 24, pb = 24;
+    var vals = pontos.map(function (p) { return p.v || 0; });
+    var max = Math.max.apply(null, vals.concat(meta ? [meta] : []).concat([1]));
+    var x = function (i) { return pontos.length === 1 ? (W / 2) : pe + i * (W - pe - pd) / (pontos.length - 1); };
+    var y = function (v) { return pt + (H - pt - pb) * (1 - v / max); };
+    var linha = pontos.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v || 0).toFixed(1); }).join(' ');
+    var area = linha + ' L' + x(pontos.length - 1).toFixed(1) + ' ' + (H - pb) + ' L' + x(0).toFixed(1) + ' ' + (H - pb) + ' Z';
+    var g = '<svg class="grafico h-graf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(KPIS[k].rot) + ' por semana">';
+    g += '<line class="g-grade" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '"/>';
+    if (meta) g += '<line class="h-meta" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + y(meta) + '" y2="' + y(meta) + '"/><text class="g-eixo" x="' + (W - pd + 4) + '" y="' + (y(meta) + 4) + '">meta</text>';
+    g += '<path class="h-area" d="' + area + '"/><path class="h-linha" d="' + linha + '"/>';
+    pontos.forEach(function (p, i) {
+      g += '<circle class="h-ponto' + (p.parcial ? ' parcial' : '') + '" cx="' + x(i) + '" cy="' + y(p.v || 0) + '" r="4"/>';
+      g += '<text class="h-rot" x="' + x(i) + '" y="' + (y(p.v || 0) - 9) + '" text-anchor="middle">' + esc(k === 'faturamento' ? 'US$ ' + nf0.format(p.v || 0) : int(p.v || 0)) + '</text>';
+      g += '<text class="g-eixo" x="' + x(i) + '" y="' + (H - 7) + '" text-anchor="middle">S' + p.n + (p.parcial ? '*' : '') + '</text>';
+    });
+    return g + '</svg>';
+  }
+
+  function telaInicio() {
+    painelMsg('Carregando...');
+    Promise.all([carregarTudo(), carregarExtra()]).then(function (rr) {
+      var linhas = rr[0], ex = rr[1], visao = filtro.visao, funil = filtro.funil;
+      var per = periodos();
+      var A = somar(linhas, per.atual, funil, visao), B = somar(linhas, per.ant, funil, visao);
+      var semMidia = visao === 'organico';
+      var h = '<div class="painel-cabeca">' + seletoresInicio() + '</div>';
+
+      // faixa de qualidade dos dados
+      if (ex.qualidade) h += '<a class="h-faixa" href="#/qualidade">' + icone('qualidade') + '<span><b>' + int(ex.qualidade) + ' pendência' + (ex.qualidade > 1 ? 's' : '') + ' nos dados</b> (negócio sem origem, venda sem valor, campanha sem funil...). Corrigir deixa os números desta tela certos.</span><span class="h-faixa-ir">Ver →</span></a>';
+
+      // destaque: verba ou resultado
+      var vv = variacao('verba', A.verba, B.verba);
+      var destaque = semMidia
+        ? '<div class="h-dest-rot">Faturamento no período</div><div class="h-dest-val">' + esc(usd(A.faturamento)) + '</div>'
+        : '<div class="h-dest-rot">Verba investida no período</div><div class="h-dest-val">' + esc(usd(A.verba)) + '</div>';
+      var sub = esc(per.rotAtual) + (per.atual.length ? ' · ' + dm(per.atual[0]) + ' a ' + dm(per.atual[per.atual.length - 1]) + ' · ' + per.atual.length + ' dia' + (per.atual.length > 1 ? 's' : '') : '') + ' · ' + esc(nomeFunil(funil)) + ' · ' + VISOES[visao];
+      var mini = ['vendas', 'faturamento', 'cash', semMidia ? 'ticket' : 'roas'].map(function (k) {
+        var a = KPIS[k].v(A), vr = variacao(k, a, KPIS[k].v(B));
+        var extra = k === 'cash' && A.faturamento ? '<span class="h-mini-sub">' + pct(div(A.cash, A.faturamento)) + ' coletado</span>' : '';
+        return '<div class="h-mini"><span class="h-mini-rot">' + esc(KPIS[k].rot) + '</span><span class="h-mini-val">' + esc(fmtKpi(k, a)) + '</span>' + extra +
+          (vr ? '<span class="h-var ' + classeVar(k, vr.d) + '">' + esc(vr.txt) + '</span>' : '') + '</div>';
+      }).join('');
+      h += '<section class="h-destaque"><div class="h-dest-esq">' + destaque + '<div class="h-dest-sub">' + sub + '</div>' +
+        ((!semMidia && vv) ? '<span class="h-var h-var-grande ' + classeVar('verba', vv.d) + '">' + esc(vv.txt) + ' contra ' + esc(per.rotAnt) + '</span>' : '') +
+        '</div><div class="h-dest-dir">' + mini + '</div></section>';
+
+      // 3 colunas
+      h += '<div class="h-colunas' + (semMidia ? ' h-colunas-2' : '') + '">' + HOME_COLUNAS.map(function (col) {
+        var ks = col.kpis.filter(function (k) { return !(semMidia && (KPIS[k].midia || KPIS[k].custo)); });
+        if (!ks.length) return '';
+        return '<section class="h-col"><header class="h-col-topo"><h2>' + esc(col.titulo) + '</h2><p>' + esc(col.sub) + '</p></header>' + ks.map(function (k) {
+          var a = KPIS[k].v(A), vr = variacao(k, a, KPIS[k].v(B));
+          var ref = refTexto(k, funil);
+          return '<div class="h-item ' + semaforo(k, a, funil) + '"><div class="h-item-esq"><span class="h-item-rot">' + esc(KPIS[k].rot) + '</span>' +
+            '<span class="h-item-sub">' + esc(ref || (KPIS[k].dica || 'referência não definida')) + '</span></div>' +
+            '<div class="h-item-dir"><span class="h-item-val">' + esc(fmtKpi(k, a)) + '</span>' +
+            (vr ? '<span class="h-var ' + classeVar(k, vr.d) + '">' + esc(vr.txt) + '</span>' : '<span class="h-var v-igual">sem comparação</span>') + '</div></div>';
+        }).join('') + '</section>';
+      }).join('') + '</div>';
+
+      // por funil (quando está em "todos")
+      if (funil === 'todos') {
+        var comDados = {};
+        linhas.forEach(function (r) { if (per.atual.indexOf(r.dia) >= 0) comDados[r.funil_id] = 1; });
+        var lista = funis.filter(function (f) { return comDados[f.id]; }).map(function (f) { return { f: f, b: somar(linhas, per.atual, f.id, visao) }; })
+          .filter(function (x) { return ADITIVOS.some(function (k) { return x.b[k]; }); })
+          .sort(function (a, b) { return (b.b.optin - a.b.optin) || (b.b.vendas - a.b.vendas); });
+        var maxL = Math.max.apply(null, lista.map(function (x) { return x.b.optin; }).concat([1]));
+        var cols = ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'opp', 'vendas', 'faturamento'];
+        h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Por funil</h2><p>O total de cima, separado por funil. Clique para ver o dia a dia.</p></header>' +
+          '<div class="tabela-rolagem"><table class="tabela matriz h-funis"><thead><tr><th>Funil</th>' + cols.map(function (k) { return '<th>' + esc(KPIS[k].rot) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          lista.map(function (x) {
+            return '<tr data-funil="' + esc(x.f.id) + '"><th><span class="h-barra"><i style="width:' + Math.round(100 * x.b.optin / maxL) + '%"></i></span>' + esc(x.f.nome) + '</th>' +
+              cols.map(function (k) { return '<td>' + esc(fmtKpi(k, KPIS[k].v(x.b))) + '</td>'; }).join('') + '</tr>';
+          }).join('') + '<tr class="vg-total"><th>Total</th>' + cols.map(function (k) { return '<td>' + esc(fmtKpi(k, KPIS[k].v(A))) + '</td>'; }).join('') + '</tr></tbody></table></div></section>';
+      }
+
+      // evolução semanal (semanas ISO desde o início do painel, até 8)
+      var todosDias = diasEntre(String(cfg.data_inicio || '2026-11-20'), hojeLocal()), sems = [];
+      todosDias.forEach(function (d) {
+        var n = semanaIso(dataDe(d)), s = sems[sems.length - 1];
+        if (!s || s.n !== n) { s = { n: n, dias: [] }; sems.push(s); }
+        s.dias.push(d);
+      });
+      sems = sems.slice(-8);
+      var mesMeta = comparar === 'mes' ? filtro.mes + '-01' : hojeLocal().slice(0, 8) + '01';
+      h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Evolução semanal</h2><p>Semanas de segunda a domingo. * = semana incompleta.</p></header><div class="h-graficos">' +
+        HOME_SERIES.map(function (s) {
+          var pts = sems.map(function (w) { var b = somar(linhas, w.dias, funil, visao); return { n: w.n, v: KPIS[s.kpi].v(b), parcial: w.dias.length < 7 }; });
+          var metaMes = ex.metas.filter(function (m) { return m.kpi === s.kpi && m.mes === mesMeta && (m.funil_id || 'todos') === funil; })[0];
+          var metaSem = metaMes ? +metaMes.valor / 4.33 : null;
+          var ult = pts.length ? pts[pts.length - 1].v : null;
+          return '<div class="h-graf-card"><div class="h-graf-topo"><span class="h-graf-rot">' + esc(s.rot) + '</span><span class="h-graf-val">' + esc(fmtKpi(s.kpi, ult)) + '</span></div>' +
+            '<div class="h-graf-sub">' + (metaSem ? 'Meta: ~' + esc(fmtKpi(s.kpi, metaSem)) + ' por semana' : 'Meta não definida') + ' · última semana' + (pts.length && pts[pts.length - 1].parcial ? ' (incompleta)' : '') + '</div>' +
+            graficoSemanal(pts, s.kpi, metaSem) + '</div>';
+        }).join('') + '</div></section>';
+
+      // comparativo
+      var compKs = HOME_COMPARATIVO.filter(function (k) { return !(semMidia && (KPIS[k].midia || KPIS[k].custo)); });
+      h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Comparativo · ' + esc(per.rotAtual) + ' contra ' + esc(per.rotAnt) + '</h2><p>' +
+        (comparar === 'mes' ? 'Mês selecionado contra o mês anterior.' : 'Últimos 7 dias (com hoje) contra os 7 dias antes deles.') + '</p></header>' +
+        '<div class="tabela-rolagem"><table class="tabela h-comp"><thead><tr><th>Indicador</th><th>' + esc(per.curto[0]) + '<span class="h-dias">' + per.ant.length + ' dia' + (per.ant.length === 1 ? '' : 's') + '</span></th><th>' + esc(per.curto[1]) + '<span class="h-dias">' + per.atual.length + ' dia' + (per.atual.length === 1 ? '' : 's') + '</span></th><th>Variação</th></tr></thead><tbody>' +
+        compKs.map(function (k) {
+          var a = KPIS[k].v(A), b = KPIS[k].v(B), vr = variacao(k, a, b);
+          return '<tr><th>' + esc(KPIS[k].rot) + (KPIS[k].dica ? ' <span class="h-mini-sub">(' + esc(KPIS[k].dica) + ')</span>' : '') + '</th><td>' + esc(fmtKpi(k, b)) + '</td><td>' + esc(fmtKpi(k, a)) + '</td><td>' +
+            (vr ? '<span class="h-var ' + classeVar(k, vr.d) + '">' + esc(vr.txt) + '</span>' : '-') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        (per.parcial ? '<p class="nota">' + esc(comparar === 'mes'
+          ? 'Atenção: ' + (per.parcialAnt ? rotuloMes(per.mesAnt) + (per.ant.length ? ' só tem dados a partir de ' + dm(per.ant[0]) + ' (início do painel)' : ' não tem dados') : '') + (per.parcialAnt && per.parcialAtual ? ', e ' : '') + (per.parcialAtual ? rotuloMes(filtro.mes) + ' ainda está em andamento' : '') + '. A comparação vale como tendência, não como resultado fechado.'
+          : 'Atenção: o período anterior começa no início do painel e tem menos de 7 dias.') + '</p>' : '') + '</section>';
+
+      // performance contra meta
+      var metasMes = ex.metas.filter(function (m) { return m.mes === mesMeta && (m.funil_id || 'todos') === funil; });
+      h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Performance contra a meta</h2><p>' + esc(rotuloMes(mesMeta.slice(0, 7))) + '</p></header>';
+      if (!metasMes.length) {
+        h += '<div class="h-vazio">' + icone('alvo') + '<div><b>Metas ainda não definidas</b><p>Quando as metas do mês forem definidas (verba, leads, vendas, faturamento, CPL, ROAS...), este bloco mostra quanto já foi atingido e a projeção até o fim do mês. As cores das colunas acima também passam a seguir as referências.</p></div></div>';
+      } else {
+        var Mm = somar(linhas, diasDoPeriodo(mesMeta.slice(0, 7)), funil, visao);
+        h += '<div class="h-metas">' + metasMes.filter(function (m) { return KPIS[m.kpi]; }).map(function (m) {
+          var real = KPIS[m.kpi].v(Mm), alvo = +m.valor, menor = KPIS[m.kpi].sentido === 'menor';
+          var at = real == null || !alvo ? null : (menor ? alvo / real : real / alvo);
+          return '<div class="h-meta-item"><span class="h-item-rot">' + esc(KPIS[m.kpi].rot) + '</span><span class="h-item-val">' + esc(fmtKpi(m.kpi, real)) + ' <small>de ' + esc(fmtKpi(m.kpi, alvo)) + '</small></span>' +
+            '<div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round((at || 0) * 100)) + '%"></div></div><span class="h-item-sub">' + (at == null ? '-' : nf0.format(at * 100) + '% da meta') + '</span></div>';
+        }).join('') + '</div>';
+      }
+      h += '</section>';
+
+      var notas = [];
+      if (visao === 'geral' && !semMidia) notas.push('Na visão Geral, os custos dividem a verba pelo total (pago e orgânico). CAC Ads e ROAS usam só as vendas de origem paga.');
+      if (visao !== 'organico' && cfg.fuso_meta && cfg.fuso_meta !== cfg.fuso) notas.push('A mídia da Meta segue o fuso de Nova York (2 horas atrás de Brasília). O Pipedrive segue Brasília.');
+      if (!linhas.some(function (r) { return r.opp != null; })) notas.push('OPP ainda não aparece: falta atualizar o banco (migration 0008).');
+      h += notas.map(function (n) { return '<p class="nota">' + esc(n) + '</p>'; }).join('');
+
+      $('painel').innerHTML = h;
+      ligarSelects(telaInicio);
+      var fc = $('f-comparar');
+      if (fc) fc.addEventListener('change', function () { comparar = fc.value; guardar('cic-usa-comparar', comparar); telaInicio(); });
+      Array.prototype.forEach.call(document.querySelectorAll('.h-funis tr[data-funil]'), function (tr) {
+        tr.addEventListener('click', function () { filtro.funil = tr.dataset.funil; guardar('cic-usa-filtro', JSON.stringify({ funil: filtro.funil, visao: filtro.visao })); location.hash = '#/funil'; });
+      });
+    }, painelErro);
   }
 
   // ---------- tela Funil ----------
