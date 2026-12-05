@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-04c';
+  var BUILD = '2026-12-04d';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -225,7 +225,7 @@
       return cache[mes];
     });
   }
-  var ADITIVOS = ['verba', 'impressoes', 'cliques', 'page_views', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp'];
+  var ADITIVOS = ['verba', 'impressoes', 'cliques', 'page_views', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp', 'noshow'];
   function zerado() {
     var b = { pv_tem: false, vendas_pago: 0, fat_pago: 0 };
     ADITIVOS.forEach(function (k) { b[k] = 0; });
@@ -247,7 +247,8 @@
       }
       if (visao === 'trafego' && !pago) return;
       if (visao === 'organico' && pago) return;
-      ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp'].forEach(function (k) { b[k] += +r[k] || 0; });
+      ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp', 'noshow'].forEach(function (k) { b[k] += +r[k] || 0; });
+      if (r.noshow != null) b.noshow_tem = true;
       if (r.opp != null) b.opp_tem = true;
     });
     if (visao === 'organico') { b.verba = b.impressoes = b.cliques = b.page_views = 0; b.pv_tem = false; }
@@ -267,6 +268,7 @@
     { rot: 'SQL', v: function (b) { return int(b.sql); } },
     { rot: 'Call Agendada', v: function (b) { return int(b.agendadas); } },
     { rot: 'Call Realizada', v: function (b) { return int(b.realizadas); } },
+    { rot: 'No-show', v: function (b) { return b.noshow_tem ? int(b.noshow) : 'sem dado'; } },
     { rot: 'Vendas', v: function (b) { return int(b.vendas); }, forte: true },
     { rot: 'Faturamento', v: function (b) { return usd(b.faturamento); } },
     { rot: 'Cash Collected', v: function (b) { return usd(b.cash); } },
@@ -279,6 +281,7 @@
     { rot: 'SQL / Optin', v: function (b) { return pct(div(b.sql, b.optin)); } },
     { rot: 'Agendamentos / MQL', v: function (b) { return pct(div(b.agendadas, b.mql)); } },
     { rot: 'Show up', v: function (b) { return pct(div(b.realizadas, b.agendadas)); } },
+    { rot: 'No-show / Agendadas', v: function (b) { return b.noshow_tem ? pct(div(b.noshow, b.agendadas)) : 'sem dado'; } },
     { rot: 'Conversão de venda', v: function (b) { return pct(div(b.vendas, b.realizadas)); } },
     { sec: 'Custos' },
     { rot: 'CPC', tipo: 'custo', v: function (b) { return usd(div(b.verba, b.cliques)); } },
@@ -373,6 +376,9 @@
     sql:        { rot: 'SQL', fmt: 'int', sentido: 'maior', v: function (b) { return b.sql; } },
     agendadas:  { rot: 'Call Agendada', fmt: 'int', sentido: 'maior', v: function (b) { return b.agendadas; } },
     realizadas: { rot: 'Call Realizada', fmt: 'int', sentido: 'maior', v: function (b) { return b.realizadas; } },
+    // 04/12 (Matheus): no-show pelo campo Reunião Realizada = Noshow, no dia da reunião
+    noshow:     { rot: 'No-show', fmt: 'int', sentido: 'menor', v: function (b) { return b.noshow_tem ? b.noshow : null; } },
+    noshow_tx:  { rot: 'No-show / Agendadas', fmt: 'pct', sentido: 'menor', v: function (b) { return b.noshow_tem ? div(b.noshow, b.agendadas) : null; } },
     opp:        { rot: 'OPP', fmt: 'int', sentido: 'maior', v: function (b) { return b.opp_tem ? b.opp : null; } },
     vendas:     { rot: 'Vendas', fmt: 'int', sentido: 'maior', v: function (b) { return b.vendas; } },
     faturamento:{ rot: 'Faturamento', fmt: 'usd', sentido: 'maior', v: function (b) { return b.faturamento; } },
@@ -381,10 +387,10 @@
   };
   var HOME_COLUNAS = [
     { titulo: 'Custo por etapa', sub: 'Quanto custou cada passo do funil', kpis: ['cpl', 'custo_mql', 'custo_sql', 'custo_real', 'cac', 'cac_geral'], soMidia: true },
-    { titulo: 'Taxa de passagem', sub: 'Conversão entre as etapas', kpis: ['ctr', 'connect', 'conv_pg', 'mql_optin', 'sql_optin', 'show_up', 'conv_venda'] },
-    { titulo: 'Volume comercial', sub: 'Quantidade em cada etapa', kpis: ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'opp', 'vendas'] }
+    { titulo: 'Taxa de passagem', sub: 'Conversão entre as etapas', kpis: ['ctr', 'connect', 'conv_pg', 'mql_optin', 'sql_optin', 'show_up', 'noshow_tx', 'conv_venda'] },
+    { titulo: 'Volume comercial', sub: 'Quantidade em cada etapa', kpis: ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'noshow', 'opp', 'vendas'] }
   ];
-  var HOME_COMPARATIVO = ['verba', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'opp', 'vendas', 'faturamento', 'cash', 'show_up', 'conv_venda', 'cpl', 'cac', 'cac_geral', 'roas', 'roas_geral'];
+  var HOME_COMPARATIVO = ['verba', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'noshow', 'opp', 'vendas', 'faturamento', 'cash', 'show_up', 'conv_venda', 'cpl', 'cac', 'cac_geral', 'roas', 'roas_geral'];
   var HOME_SERIES = [
     { kpi: 'vendas', rot: 'Vendas' }, { kpi: 'optin', rot: 'Leads (optin)' }, { kpi: 'faturamento', rot: 'Faturamento' }
   ];
