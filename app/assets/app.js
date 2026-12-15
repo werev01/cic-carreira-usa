@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-15c';
+  var BUILD = '2026-12-15d';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -16,7 +16,9 @@
     funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial.', ic: 'funil' },
     // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
     closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
+    sdrs:      { rotulo: 'SDRs',               desc: 'Agendamentos feitos por cada SDR e realização das calls, desde que começaram. Sem meta por enquanto.', ic: 'closers' },
     meu:       { rotulo: 'Minha tela',         desc: 'Suas metas do mês, o seu ritmo e o que falta para bater.', ic: 'alvo', papeis: ['closer'] },
+    meu_sdr:   { rotulo: 'Minha tela',         desc: 'Os agendamentos que você fez e a realização das suas calls.', ic: 'alvo', papeis: ['sdr'] },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
   };
   function telasDoPapel() {
@@ -28,7 +30,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null, usuario = null;
-  var papel = 'gestor';       // gestor ou closer (cic_acessos.papel). Closer só vê "Minha tela".
+  var papel = 'gestor';       // gestor, closer ou sdr (cic_acessos.papel). Closer só vê "Minha tela".
   var cfg = { data_inicio: '2026-11-20', fuso: 'America/Sao_Paulo' };
   var funis = [];
   var cache = {};             // mes -> linhas da vw_kpi_dia
@@ -172,8 +174,8 @@
     sb.rpc('cic_tem_acesso').then(function (r) {
       if (!r.error && r.data === true) { papel = 'gestor'; abrirCic(); return; }
       sb.from('cic_acessos').select('papel,ativo').maybeSingle().then(function (a) {
-        if (a.error || !a.data || !a.data.ativo || a.data.papel !== 'closer') { mostrarAcesso('v-sem-acesso'); return; }
-        papel = 'closer';
+        if (a.error || !a.data || !a.data.ativo || (a.data.papel !== 'closer' && a.data.papel !== 'sdr')) { mostrarAcesso('v-sem-acesso'); return; }
+        papel = a.data.papel;
         abrirCic();
       }, function () { mostrarAcesso('v-sem-acesso'); });
     });
@@ -185,8 +187,8 @@
     $('usuario-nome').textContent = usuario.email || '';
     montarMenu();
     aplicaRecolhido(ler('cic-usa-menu-recolhido') === '1');
-    if (papel === 'closer') {
-      // closer não lê funis nem cic_config (RLS só para gestor): usa os padrões e vai direto para a própria tela
+    if (papel === 'closer' || papel === 'sdr') {
+      // closer e SDR não leem funis nem cic_config (RLS só para gestor): usa os padrões e vai direto para a própria tela
       filtro.mes = hojeLocal().slice(0, 7);
       rota();
       return;
@@ -223,6 +225,8 @@
     else if (tela === 'funil') telaFunil();
     else if (tela === 'closers') telaClosers();
     else if (tela === 'meu') telaMinha();
+    else if (tela === 'sdrs') telaSdrs();
+    else if (tela === 'meu_sdr') telaMinhaSdr();
     else telaQualidade();
   }
   window.addEventListener('hashchange', function () { if (usuario) rota(); });
@@ -807,6 +811,7 @@
   // Fonte única: função closer_mes(p_mes) no banco (migration 0017). Gestor recebe todas as linhas (mais "Sem closer");
   // closer recebe só a própria. Realizadas = Reunião Realizada Sim; vendas e faturamento = negócios ganhos no mês.
   var MES_MIN_CLOSERS = '2026-12';
+  var filtroSdr = '';      // gestor: '' = time todo; senão opcao_id do SDR
   var filtroCloser = '';   // gestor: '' = time todo; senão opcao_id do closer (visão como o closer enxerga)
   var N = function (v) { return v == null ? null : +v; };
   function brl(v) { return v == null || isNaN(v) ? '-' : 'R$ ' + nf2.format(v); }
@@ -1008,6 +1013,100 @@
       h += '<p class="nota">O traço marrom na barra mostra onde cada closer deveria estar hoje para fechar o mês na meta. A remuneração só aparece para o closer quando for ligada em cic_config (mostrar_remuneracao_closer).</p>' + notaMetodo();
       $('painel').innerHTML = h;
       ligarTudo();
+    }, painelErro);
+  }
+
+  // ---------- telas dos SDRs / pré-vendas (doc 34) ----------
+  // Fonte: função sdr_dia() (migration 0018), que lê vw_negocios (espelho do Pipedrive). Sem meta por enquanto.
+  // Agendamento = negócio com "Pré Vendas da Reunião" = o SDR, contado pelo dia em que foi agendado.
+  function dmy(d) { var p = String(d).slice(0, 10).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function dm(d) { var p = String(d).slice(0, 10).split('-'); return p[2] + '/' + p[1]; }
+  function carregarSdrs() {
+    return sb.rpc('sdr_dia').then(function (r) { if (r.error) throw r.error; return r.data || []; });
+  }
+  function somaSdr(rows) {
+    var t = { ag: 0, re: 0, ns: 0, fu: 0 };
+    rows.forEach(function (x) { t.ag += x.agendamentos; t.re += x.realizadas; t.ns += x.noshow; t.fu += x.a_realizar; });
+    t.taxa = (t.ag - t.fu) > 0 ? t.re / (t.ag - t.fu) : null;   // realizadas ÷ calls que já deveriam ter acontecido
+    return t;
+  }
+  function desdeSdr(rows) {
+    var r0 = rows[0]; if (!r0) return '';
+    var prim = rows.reduce(function (m, x) { return x.dia < m ? x.dia : m; }, rows[0].dia);
+    return r0.entrou_em ? 'Desde ' + dmy(r0.entrou_em) : 'Desde o primeiro agendamento registrado no CIC (' + dmy(prim) + ')';
+  }
+  function kpiSdr(rot, val, sub) {
+    return '<div class="kpi"><div class="kpi-rotulo">' + esc(rot) + '</div><div class="kpi-valor">' + val + '</div>' + (sub ? '<div class="kpi-sub">' + esc(sub) + '</div>' : '') + '</div>';
+  }
+  function sdrBloco(rows, mes) {
+    var tot = somaSdr(rows), doMes = somaSdr(rows.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
+    var h = '<p class="periodo">' + esc(desdeSdr(rows)) + '</p><div class="kpis">' +
+      kpiSdr('Agendamentos (total)', int(tot.ag), 'desde o início') +
+      kpiSdr('Agendamentos em ' + rotuloMes(mes), int(doMes.ag), doMes.fu ? int(doMes.fu) + ' ainda por acontecer' : '') +
+      kpiSdr('Calls realizadas', int(tot.re), 'marcadas como Realizada = Sim') +
+      kpiSdr('No-show', int(tot.ns), '') +
+      kpiSdr('Taxa de realização', tot.taxa == null ? '-' : pct(tot.taxa), 'realizadas ÷ calls que já deveriam ter ocorrido') + '</div>';
+    var meses = {};
+    rows.forEach(function (x) { var k = x.dia.slice(0, 7); (meses[k] = meses[k] || []).push(x); });
+    var linhasM = Object.keys(meses).sort().reverse().map(function (k) {
+      var t = somaSdr(meses[k]);
+      return '<tr><th>' + esc(rotuloMes(k)) + '</th><td>' + int(t.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td><td>' + (t.taxa == null ? '-' : pct(t.taxa)) + '</td></tr>';
+    }).join('');
+    h += '<h3 class="c-sub">Por mês</h3><div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Mês</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th><th>Taxa de realização</th></tr></thead><tbody>' + linhasM + '</tbody></table></div>';
+    var dias = rows.slice().sort(function (a, b) { return a.dia < b.dia ? 1 : -1; }).slice(0, 15);
+    var linhasD = dias.map(function (x) {
+      return '<tr><th>' + esc(dm(x.dia)) + '</th><td>' + int(x.agendamentos) + '</td><td>' + int(x.realizadas) + '</td><td>' + int(x.noshow) + '</td><td>' + int(x.a_realizar) + '</td></tr>';
+    }).join('');
+    h += '<h3 class="c-sub">Últimos dias com agendamento</h3><div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Dia do agendamento</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th></tr></thead><tbody>' + linhasD + '</tbody></table></div>';
+    return h;
+  }
+  function notaSdr() {
+    return '<p class="nota">Agendamento = negócio com o SDR no campo Pré Vendas da Reunião, contado pelo dia em que foi agendado. Realizada = Reunião Realizada = Sim. A diferença entre agendados e realizados + no-show são calls remarcadas, canceladas, sem marcação ou que ainda vão acontecer. Ainda não há meta para SDR.</p>';
+  }
+  function telaMinhaSdr() {
+    painelMsg('Carregando...');
+    var mes = mesCloser();
+    carregarSdrs().then(function (rows) {
+      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + '</div>';
+      if (!rows.length) { $('painel').innerHTML = h + '<p class="painel-msg">Sem agendamentos seus ainda.</p>'; ligarMesCloser(telaMinhaSdr); return; }
+      $('tela-titulo').textContent = rows[0].nome;
+      $('painel').innerHTML = h + sdrBloco(rows, mes) + notaSdr();
+      ligarMesCloser(telaMinhaSdr);
+    }, painelErro);
+  }
+  function telaSdrs() {
+    painelMsg('Carregando...');
+    var mes = mesCloser();
+    carregarSdrs().then(function (rows) {
+      var por = {}, ordem = [];
+      rows.forEach(function (x) { if (!por[x.opcao_id]) { por[x.opcao_id] = []; ordem.push(x.opcao_id); } por[x.opcao_id].push(x); });
+      var sel = '<div class="filtros"><label class="seletor">SDR <select id="f-sdr"><option value="">Time todo</option>' + ordem.map(function (id) {
+        return '<option value="' + id + '"' + (String(id) === filtroSdr ? ' selected' : '') + '>' + esc(por[id][0].nome) + '</option>'; }).join('') + '</select></label></div>';
+      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + sel + '</div>';
+      var ligar = function () {
+        ligarMesCloser(telaSdrs);
+        var f = $('f-sdr'); if (f) f.addEventListener('change', function () { filtroSdr = f.value; telaSdrs(); });
+      };
+      if (!rows.length) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum agendamento de SDR encontrado.</p>'; ligar(); return; }
+      if (por[filtroSdr]) {
+        h += '<div class="c-banner"><span>' + icone('info') + '</span><div>Você está vendo a tela de <b>' + esc(por[filtroSdr][0].nome) + '</b>, do jeito que o SDR enxerga.</div></div>' + sdrBloco(por[filtroSdr], mes) + notaSdr();
+        $('painel').innerHTML = h; ligar(); return;
+      }
+      var tot = somaSdr(rows), totMes = somaSdr(rows.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
+      h += '<div class="kpis">' +
+        kpiSdr('Agendamentos do time (total)', int(tot.ag), 'desde o início') +
+        kpiSdr('Agendamentos em ' + rotuloMes(mes), int(totMes.ag), '') +
+        kpiSdr('Calls realizadas', int(tot.re), '') +
+        kpiSdr('Taxa de realização', tot.taxa == null ? '-' : pct(tot.taxa), 'realizadas ÷ calls que já deveriam ter ocorrido') + '</div>';
+      var corpo = ordem.map(function (id) {
+        var r = por[id], t = somaSdr(r), m = somaSdr(r.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
+        return '<tr><th>' + esc(r[0].nome) + '</th><td>' + esc(r[0].entrou_em ? dmy(r[0].entrou_em) : dmy(r.reduce(function (a, x) { return x.dia < a ? x.dia : a; }, r[0].dia)) + '*') + '</td><td>' + int(t.ag) + '</td><td>' + int(m.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td><td>' + (t.taxa == null ? '-' : pct(t.taxa)) + '</td></tr>';
+      }).join('') + '<tr class="vg-total"><th>Total do time</th><td></td><td>' + int(tot.ag) + '</td><td>' + int(totMes.ag) + '</td><td>' + int(tot.re) + '</td><td>' + int(tot.ns) + '</td><td>' + int(tot.fu) + '</td><td>' + (tot.taxa == null ? '-' : pct(tot.taxa)) + '</td></tr>';
+      h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>SDR</th><th>Início</th><th>Agendamentos (total)</th><th>Agendamentos no mês</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th><th>Taxa de realização</th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
+      h += '<p class="nota">* Sem data de entrada cadastrada: mostra o primeiro agendamento registrado no CIC.</p>';
+      h += ordem.map(function (id) { return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(por[id][0].nome) + '</h2></header>' + sdrBloco(por[id], mes) + '</section>'; }).join('');
+      $('painel').innerHTML = h + notaSdr();
+      ligar();
     }, painelErro);
   }
 
