@@ -741,3 +741,43 @@ tr.rei td strong { color: #8a6a2c; }
 .tabela.c-tabela tr.vg-total th { border-bottom: 0; }
 .tabela.c-tabela tr.c-ia th, .tabela.c-tabela tr.c-ia td { color: var(--texto-2); font-style: italic; border-top: 1px dashed var(--grey); }
 .tabela.c-tabela tr.c-ia th small { font-weight: 400; font-size: 11px; }
+
+/* ---------- Gráficos de ritmo (doc 34) ---------- */
+.c-graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; margin: 14px 0 8px; }
+.c-graf, .c-corrida { position: relative; background: var(--branco); border: 1px solid #e3ddda; border-radius: var(--raio); padding: 16px 18px 12px; min-width: 0; }
+.c-graf-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.c-graf h4, .c-corrida h4 { margin: 0; font-family: var(--f-titulo); font-weight: 400; font-size: 16px; color: var(--navy); }
+.c-graf-sit { font-size: 12.5px; color: var(--texto-2); }
+.c-graf-sit b { font-weight: 500; color: var(--navy); }
+.c-graf-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 4px; font-size: 12px; color: var(--texto-2); }
+.c-graf-leg i { display: inline-block; width: 22px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--navy); }
+.c-graf-leg i.l-ideal { border-top-color: #b9aea6; }
+.c-graf-leg i.l-proj { border-top-style: dashed; border-top-color: var(--navy); opacity: .6; }
+.c-graf svg { display: block; width: 100%; height: auto; overflow: visible; }
+.g-grade { stroke: #eee8e6; stroke-width: 1; }
+.g-eixo { font-size: 11px; fill: var(--texto-2); font-family: var(--f-texto); }
+.g-ideal { fill: none; stroke: #b9aea6; stroke-width: 2; stroke-linecap: round; }
+.g-real { fill: none; stroke: var(--navy); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.g-proj { fill: none; stroke: var(--navy); stroke-width: 2; stroke-dasharray: 5 5; opacity: .6; stroke-linecap: round; }
+.g-rot { font-size: 11.5px; fill: var(--texto); font-family: var(--f-texto); paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.g-rot-proj { fill: var(--texto-2); }
+.g-hoje { fill: var(--navy); stroke: #fff; stroke-width: 2; }
+.g-mira { stroke: var(--navy); stroke-width: 1; stroke-dasharray: 3 3; opacity: .45; }
+.g-pt-real { fill: var(--navy); stroke: #fff; stroke-width: 2; }
+.g-pt-ideal { fill: #b9aea6; stroke: #fff; stroke-width: 2; }
+.c-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 150px; padding: 8px 10px; background: var(--navy); color: #fff; border-radius: var(--raio); font-size: 12px; line-height: 1.5; box-shadow: 0 4px 14px rgba(31, 43, 56, .25); }
+.c-tip b { font-weight: 500; display: block; margin-bottom: 2px; }
+.c-graf-tab { margin-top: 6px; font-size: 12px; color: var(--texto-2); }
+.c-graf-tab summary { cursor: pointer; }
+.c-graf-tab table { margin-top: 6px; font-size: 12px; }
+.c-corrida-sub { margin: 4px 0 12px; font-size: 12px; color: var(--texto-2); }
+.c-corrida-linha { display: grid; grid-template-columns: 130px 1fr 130px; align-items: center; gap: 12px; padding: 6px 0; }
+.c-corrida-nome { font-size: 13px; color: var(--navy); }
+.c-corrida-val { font-size: 13px; color: var(--navy); text-align: right; white-space: nowrap; }
+.c-corrida-val small { color: var(--texto-2); font-size: 11.5px; }
+.c-corrida-linha .regua-trilho { height: 10px; margin: 0; }
+.c-corrida-linha.s-bom .regua-feito { background: var(--ok); }
+.c-corrida-linha.s-ok .regua-feito { background: #c9a227; }
+.c-corrida-linha.s-ruim .regua-feito { background: var(--erro); }
+.c-corrida-linha .regua-marco { top: -5px; height: 20px; }
+@media (max-width: 560px) { .c-graficos { grid-template-columns: 1fr; } .c-corrida-linha { grid-template-columns: 90px 1fr; } .c-corrida-val { grid-column: 1 / -1; text-align: left; } }

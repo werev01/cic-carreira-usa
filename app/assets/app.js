@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-15e';
+  var BUILD = '2026-12-15g';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -827,6 +827,7 @@
       return '<option value="' + m + '"' + (mes === m ? ' selected' : '') + '>' + rotuloMes(m) + '</option>'; }).join('') + '</select></label></div>';
   }
   function ligarMesCloser(render) {
+    ligarGraficos();
     var el = $('f-mes-c');
     if (el) el.addEventListener('change', function () { filtro.mes = el.value; render(); });
   }
@@ -923,14 +924,15 @@
   function telaMinha() {
     painelMsg('Carregando...');
     var mes = mesCloser();
-    carregarClosers(mes).then(function (rows) {
+    Promise.all([carregarClosers(mes), carregarDias(mes)]).then(function (rr) {
+      var rows = rr[0], dias = rr[1];
       var r = rows.filter(function (x) { return x.opcao_id != null; })[0];
       var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + '</div>';
       if (!r) { $('painel').innerHTML = h + '<p class="painel-msg">Sem dados seus neste mês.</p>'; ligarMesCloser(telaMinha); return; }
       var ms = metasDoCloser(r);
       $('tela-titulo').textContent = r.nome;
       h += '<p class="periodo">' + esc(cabecaDias(r)) + '</p>' + resumoRitmo(r, ms) +
-        '<div class="c-metas">' + ms.map(function (m) { return metaHtml(m, r); }).join('') + '</div>';
+        '<div class="c-metas">' + ms.map(function (m) { return metaHtml(m, r); }).join('') + '</div>' + graficosHtml(r, dias);
       var rem = remHtml(r);
       if (rem) h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Sua remuneração no mês</h2><p>Degrau definido pelo faturamento do mês.</p></header>' + rem + '</section>';
       h += '<p class="nota">O traço marrom na barra mostra onde você deveria estar hoje para fechar o mês na meta.</p>' + notaMetodo();
@@ -943,7 +945,9 @@
   function telaClosers() {
     painelMsg('Carregando...');
     var mes = mesCloser();
-    carregarClosers(mes).then(function (rows) {
+    Promise.all([carregarClosers(mes), carregarDias(mes)]).then(function (rr) {
+      var rows = rr[0], diasAll = rr[1];
+      var diasDe = function (id) { return diasAll.filter(function (d) { return d.opcao_id === id; }); };
       var closers = rows.filter(function (x) { return x.opcao_id != null; });
       var semDono = rows.filter(function (x) { return x.opcao_id == null; })[0];
       var seletorCl = '<div class="filtros"><label class="seletor">Closer <select id="f-closer"><option value="">Time todo</option>' + closers.map(function (x) {
@@ -961,7 +965,7 @@
         var msE = metasDoCloser(escolhido), remE = remHtml(escolhido);
         h += '<p class="periodo">' + esc(cabecaDias(escolhido)) + '</p>' +
           '<div class="c-banner"><span>' + icone('info') + '</span><div>Você está vendo a tela de <b>' + esc(escolhido.nome) + '</b>, do jeito que o closer enxerga. A remuneração abaixo só aparece para o closer quando for ligada em cic_config (mostrar_remuneracao_closer).</div></div>' +
-          resumoRitmo(escolhido, msE) + '<div class="c-metas">' + msE.map(function (m) { return metaHtml(m, escolhido); }).join('') + '</div>' +
+          resumoRitmo(escolhido, msE) + '<div class="c-metas">' + msE.map(function (m) { return metaHtml(m, escolhido); }).join('') + '</div>' + graficosHtml(escolhido, diasDe(escolhido.opcao_id)) +
           (remE ? '<section class="bloco c-bloco"><header class="h-sec"><h2>Remuneração no mês (só gestor, por enquanto)</h2></header>' + remE + '</section>' : '') + notaMetodo();
         $('painel').innerHTML = h;
         ligarTudo();
@@ -980,6 +984,9 @@
         '<div class="kpi"><div class="kpi-rotulo">Conversão do time</div><div class="kpi-valor">' + pct(div(tVendas, tCalls)) + '</div><div class="kpi-sub">' + int(tVendas) + ' venda' + (tVendas === 1 ? '' : 's') + ' em ' + int(tCalls) + ' calls</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Faturamento (time)</div><div class="kpi-valor">' + usd(tFat) + '</div><div class="kpi-sub">de ' + usd(tMetaFat) + ' na meta</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Projeção de faturamento</div><div class="kpi-valor">' + usd(tProjFat) + '</div><div class="kpi-sub">no ritmo atual de cada closer</div></div></div>';
+      h += '<div class="c-graficos">' + graficoRitmo('Faturamento do time, acumulado (US$)', somarDias(diasAll), 'faturamento', tMetaFat, base.dias_uteis, true) +
+        graficoRitmo('Calls do time (acumuladas)', somarDias(diasAll), 'calls', tMetaCalls, base.dias_uteis, false) + '</div>' +
+        '<div class="c-graficos">' + corridaHtml(closers, 'faturamento', 'meta_faturamento', 'Faturamento por closer', true) + corridaHtml(closers, 'realizadas', 'meta_calls', 'Calls realizadas por closer', false) + '</div>';
 
       var cab = '<tr><th>Closer</th><th>Calls realizadas</th><th>Conversão</th><th>Vendas</th><th>Ticket médio</th><th>Faturamento</th><th>Projeção de calls</th><th>Projeção de faturamento</th><th>No ritmo</th>' + (verRem ? '<th>Degrau</th><th>Comissão estimada</th>' : '') + '</tr>';
       var corpo = closers.map(function (x) {
@@ -1008,12 +1015,133 @@
       h += closers.map(function (x) {
         var ms = metasPor[x.opcao_id], rem = remHtml(x);
         return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(x.nome) + '</h2><p>Visão individual: o que ' + esc(x.nome.split(' ')[0]) + ' enxerga na tela dele.</p></header>' + resumoRitmo(x, ms) +
-          '<div class="c-metas">' + ms.map(function (m) { return metaHtml(m, x); }).join('') + '</div>' + (rem ? '<h3 class="c-sub">Remuneração</h3>' + rem : '') + '</section>';
+          '<div class="c-metas">' + ms.map(function (m) { return metaHtml(m, x); }).join('') + '</div>' + graficosHtml(x, diasDe(x.opcao_id)) + (rem ? '<h3 class="c-sub">Remuneração</h3>' + rem : '') + '</section>';
       }).join('');
       h += '<p class="nota">O traço marrom na barra mostra onde cada closer deveria estar hoje para fechar o mês na meta. A remuneração só aparece para o closer quando for ligada em cic_config (mostrar_remuneracao_closer).</p>' + notaMetodo();
       $('painel').innerHTML = h;
       ligarTudo();
     }, painelErro);
+  }
+
+  // ---------- gráficos de ritmo: ideal x real x projeção (doc 34) ----------
+  // Fonte: função closer_dia() (migration 0020): uma linha por closer e por dia do mês.
+  // Ideal = reta do zero até a meta nos dias úteis. Real = acumulado até hoje. Projeção = ritmo atual até o fim do mês.
+  var GRAF = {}, grafN = 0;
+  function carregarDias(mes) {
+    return sb.rpc('closer_dia', { p_mes: mes + '-01' }).then(function (r) { if (r.error) throw r.error; return r.data || []; });
+  }
+  function passoBonito(x) {
+    var p = Math.pow(10, Math.floor(Math.log(x) / Math.LN10)), f = x / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  }
+  function compacto(v, moeda, comSimbolo) {
+    if (!moeda) return nf0.format(v);
+    var t = v >= 1000 ? (v / 1000 % 1 === 0 ? nf0.format(v / 1000) : nf1.format(v / 1000)) + ' mil' : nf0.format(v);
+    return (comSimbolo ? 'US$ ' : '') + t;
+  }
+  // soma as linhas dos closers por dia (para o gráfico do time)
+  function somarDias(rows) {
+    var por = {}, ordem = [];
+    rows.forEach(function (x) {
+      var k = String(x.dia).slice(0, 10);
+      if (!por[k]) { por[k] = { dia: k, util: x.util, calls: 0, faturamento: 0 }; ordem.push(k); }
+      por[k].calls += +x.calls; por[k].faturamento += +x.faturamento;
+    });
+    return ordem.sort().map(function (k) { return por[k]; });
+  }
+  function serieRitmo(diasRows, campo, meta, nUteis) {
+    var hoje = hojeLocal(), acum = 0, uteis = [], real = [0];
+    diasRows.slice().sort(function (a, b) { return String(a.dia) < String(b.dia) ? -1 : 1; }).forEach(function (x) {
+      acum += +x[campo];
+      if (x.util) { uteis.push(String(x.dia).slice(0, 10)); if (String(x.dia).slice(0, 10) <= hoje) real.push(acum); }
+    });
+    var N = nUteis || uteis.length, k = real.length - 1;
+    var ideal = []; for (var i = 0; i <= N; i++) ideal.push(meta * i / N);
+    var proj = (k > 0 && k < N) ? real[k] / k * N : null;
+    return { N: N, k: k, real: real, ideal: ideal, proj: proj, meta: meta, datas: [''].concat(uteis) };
+  }
+  function graficoRitmo(titulo, diasRows, campo, meta, nUteis, moeda) {
+    if (meta == null || !nUteis) return '';
+    var S = serieRitmo(diasRows, campo, meta, nUteis), N = S.N, k = S.k;
+    var W = 560, H = 250, ml = 44, mr = 96, mt = 16, mb = 30, pw = W - ml - mr, ph = H - mt - mb;
+    var topo = Math.max(meta, S.proj || 0, S.real[k] || 0) * 1.04, passo = passoBonito(topo / 4), ymax = passo * Math.ceil(topo / passo);
+    var X = function (i) { return ml + pw * i / N; }, Y = function (v) { return mt + ph * (1 - v / ymax); };
+    var f = function (v) { return compacto(v, moeda); }, fs = function (v) { return compacto(v, moeda, true); };
+    var g = '', i, t;
+    for (t = 0; t <= ymax + 1e-9; t += passo) g += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '" class="g-grade"/><text x="' + (ml - 6) + '" y="' + (Y(t) + 4).toFixed(1) + '" text-anchor="end" class="g-eixo">' + esc(f(t)) + '</text>';
+    for (i = 1; i <= N; i++) if (i === 1 || i % 5 === 0 || i === N) g += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="g-eixo">' + esc(dm(S.datas[i])) + '</text>';
+    var pts = function (arr, n) { var o = []; for (var j = 0; j <= n; j++) o.push(X(j).toFixed(1) + ',' + Y(arr[j]).toFixed(1)); return o.join(' '); };
+    g += '<polyline points="' + X(0).toFixed(1) + ',' + Y(0).toFixed(1) + ' ' + X(N).toFixed(1) + ',' + Y(meta).toFixed(1) + '" class="g-ideal"/>';
+    if (S.proj != null) g += '<polyline points="' + X(k).toFixed(1) + ',' + Y(S.real[k]).toFixed(1) + ' ' + X(N).toFixed(1) + ',' + Y(S.proj).toFixed(1) + '" class="g-proj"/>';
+    g += '<polyline points="' + pts(S.real, k) + '" class="g-real"/>';
+    // rótulos diretos no fim das linhas
+    var yM = Y(meta), yP = S.proj != null ? Y(S.proj) : null;
+    if (yP != null && Math.abs(yP - yM) < 14) yP = yM + (yP >= yM ? 14 : -14);
+    g += '<text x="' + (W - mr + 6) + '" y="' + (yM + 4).toFixed(1) + '" class="g-rot">Meta ' + esc(f(meta)) + '</text>';
+    if (S.proj != null) g += '<text x="' + (W - mr + 6) + '" y="' + (yP + 4).toFixed(1) + '" class="g-rot g-rot-proj">Ritmo ' + esc(f(S.proj)) + '</text>';
+    if (k > 0) g += '<circle cx="' + X(k).toFixed(1) + '" cy="' + Y(S.real[k]).toFixed(1) + '" r="5" class="g-hoje"/>';
+    g += '<line class="g-mira" x1="0" x2="0" y1="' + mt + '" y2="' + (H - mb) + '" visibility="hidden"/><circle class="g-pt-real" r="4.5" visibility="hidden"/><circle class="g-pt-ideal" r="4" visibility="hidden"/>';
+    var id = 'g' + (++grafN);
+    GRAF[id] = { S: S, W: W, ml: ml, mr: mr, mt: mt, pw: pw, ph: ph, ymax: ymax, moeda: moeda, X: X, Y: Y };
+    var situ = '';
+    if (k > 0) {
+      var dif = S.real[k] - S.ideal[k];
+      situ = dif >= 0 ? 'Adiantado em <b>' + esc(fs(dif)) + '</b> sobre o ideal de hoje' : 'Faltam <b>' + esc(fs(-dif)) + '</b> para o ideal de hoje';
+    }
+    var tab = '<tr><th>Dia útil</th><th>Real</th><th>Ideal</th></tr>';
+    for (i = 1; i <= N; i++) tab += '<tr><td>' + esc(dm(S.datas[i])) + '</td><td>' + (i <= k ? esc(moeda ? usd(S.real[i]) : int(S.real[i])) : '') + '</td><td>' + esc(moeda ? usd(S.ideal[i]) : nf1.format(S.ideal[i])) + '</td></tr>';
+    return '<div class="c-graf" data-g="' + id + '"><div class="c-graf-topo"><h4>' + esc(titulo) + '</h4><span class="c-graf-sit">' + situ + '</span></div>' +
+      '<div class="c-graf-leg"><span><i class="l-real"></i>Real</span><span><i class="l-ideal"></i>Ideal (reta até a meta)</span><span><i class="l-proj"></i>Se mantiver o ritmo</span></div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(titulo) + ': real, ideal e projeção por dia útil">' + g + '<rect class="g-alvo" x="' + ml + '" y="' + mt + '" width="' + pw + '" height="' + ph + '" fill="transparent"/></svg>' +
+      '<div class="c-tip" hidden></div><details class="c-graf-tab"><summary>Ver em tabela</summary><table class="tabela c-tabela">' + tab + '</table></details></div>';
+  }
+  function graficosHtml(r, diasRows) {
+    if (!diasRows || !diasRows.length) return '';
+    var n = N(r.dias_uteis);
+    return '<div class="c-graficos">' + graficoRitmo('Faturamento acumulado (US$)', diasRows, 'faturamento', N(r.meta_faturamento), n, true) +
+      graficoRitmo('Calls realizadas acumuladas', diasRows, 'calls', N(r.meta_calls), n, false) + '</div>';
+  }
+  function ligarGraficos() {
+    Array.prototype.forEach.call(document.querySelectorAll('.c-graf[data-g]'), function (el) {
+      var G = GRAF[el.dataset.g]; if (!G || el.dataset.lig) return; el.dataset.lig = '1';
+      var svg = el.querySelector('svg'), alvo = el.querySelector('.g-alvo'), mira = el.querySelector('.g-mira'),
+          pr = el.querySelector('.g-pt-real'), pi = el.querySelector('.g-pt-ideal'), tip = el.querySelector('.c-tip');
+      function sai() { mira.setAttribute('visibility', 'hidden'); pr.setAttribute('visibility', 'hidden'); pi.setAttribute('visibility', 'hidden'); tip.hidden = true; }
+      function move(ev) {
+        var box = svg.getBoundingClientRect(), cx = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - box.left) / box.width * G.W;
+        var i = Math.round((cx - G.ml) / G.pw * G.S.N); i = Math.max(1, Math.min(G.S.N, i));
+        var S = G.S, x = G.X(i), fm = function (v) { return G.moeda ? usd(v) : nf1.format(v); };
+        mira.setAttribute('x1', x); mira.setAttribute('x2', x); mira.setAttribute('visibility', 'visible');
+        pi.setAttribute('cx', x); pi.setAttribute('cy', G.Y(S.ideal[i])); pi.setAttribute('visibility', 'visible');
+        var h = '<b>Dia útil ' + i + ' · ' + esc(dm(S.datas[i])) + '</b>';
+        if (i <= S.k) {
+          pr.setAttribute('cx', x); pr.setAttribute('cy', G.Y(S.real[i])); pr.setAttribute('visibility', 'visible');
+          var d = S.real[i] - S.ideal[i];
+          h += '<div>Real: ' + esc(G.moeda ? usd(S.real[i]) : int(S.real[i])) + '</div><div>Ideal: ' + esc(fm(S.ideal[i])) + '</div><div>' + (d >= 0 ? 'Adiantado ' : 'Atrasado ') + esc(fm(Math.abs(d))) + '</div>';
+        } else {
+          pr.setAttribute('visibility', 'hidden');
+          var pj = S.proj != null ? S.proj * i / S.N : null;
+          h += '<div>Ideal: ' + esc(fm(S.ideal[i])) + '</div>' + (pj != null ? '<div>No ritmo atual: ' + esc(fm(pj)) + '</div>' : '');
+        }
+        tip.innerHTML = h; tip.hidden = false;
+        var px = x / G.W * box.width, w = tip.offsetWidth;
+        tip.style.left = (px + 14 + w > box.width ? px - w - 14 : px + 14) + 'px'; tip.style.top = '36px';
+      }
+      alvo.addEventListener('mousemove', move); alvo.addEventListener('mouseleave', sai);
+      alvo.addEventListener('touchstart', move, { passive: true }); alvo.addEventListener('touchmove', move, { passive: true });
+    });
+  }
+  // corrida entre closers: % da meta de cada um contra onde deveria estar hoje
+  function corridaHtml(closers, campo, metaCampo, rot, moeda) {
+    var r0 = closers[0], esp = r0.dias_uteis ? Math.min(1, r0.dias_decorridos / r0.dias_uteis) : 0;
+    var lin = closers.filter(function (x) { return N(x[metaCampo]); }).map(function (x) {
+      var v = N(x[campo]) || 0, m = N(x[metaCampo]), p = v / m;
+      return { nome: x.nome, v: v, p: p, est: p >= esp ? 's-bom' : (p >= esp * 0.8 ? 's-ok' : 's-ruim') };
+    }).sort(function (a, b) { return b.p - a.p; });
+    return '<div class="c-corrida"><h4>' + esc(rot) + '</h4><p class="c-corrida-sub">Barra = quanto da meta já foi feito. Traço = onde deveria estar hoje (' + nf0.format(esp * 100) + '% do mês).</p>' +
+      lin.map(function (x) {
+        return '<div class="c-corrida-linha ' + x.est + '"><span class="c-corrida-nome">' + esc(x.nome) + '</span><div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(x.p * 100)) + '%"></div><div class="regua-marco" style="left:' + Math.round(esp * 100) + '%"></div></div><span class="c-corrida-val">' + esc(moeda ? usd(x.v) : int(x.v)) + ' <small>' + nf0.format(x.p * 100) + '%</small></span></div>';
+      }).join('') + '</div>';
   }
 
   // ---------- telas dos SDRs / pré-vendas (doc 34) ----------
