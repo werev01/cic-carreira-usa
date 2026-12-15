@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-15d';
+  var BUILD = '2026-12-15e';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1080,6 +1080,9 @@
     carregarSdrs().then(function (rows) {
       var por = {}, ordem = [];
       rows.forEach(function (x) { if (!por[x.opcao_id]) { por[x.opcao_id] = []; ordem.push(x.opcao_id); } por[x.opcao_id].push(x); });
+      var ehIA = function (id) { return por[id][0].tipo === 'ia'; };
+      var humanos = ordem.filter(function (id) { return !ehIA(id); }), ias = ordem.filter(ehIA);
+      var rowsH = rows.filter(function (x) { return x.tipo !== 'ia'; });   // o total do time não inclui a IA
       var sel = '<div class="filtros"><label class="seletor">SDR <select id="f-sdr"><option value="">Time todo</option>' + ordem.map(function (id) {
         return '<option value="' + id + '"' + (String(id) === filtroSdr ? ' selected' : '') + '>' + esc(por[id][0].nome) + '</option>'; }).join('') + '</select></label></div>';
       var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + sel + '</div>';
@@ -1089,22 +1092,26 @@
       };
       if (!rows.length) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum agendamento de SDR encontrado.</p>'; ligar(); return; }
       if (por[filtroSdr]) {
-        h += '<div class="c-banner"><span>' + icone('info') + '</span><div>Você está vendo a tela de <b>' + esc(por[filtroSdr][0].nome) + '</b>, do jeito que o SDR enxerga.</div></div>' + sdrBloco(por[filtroSdr], mes) + notaSdr();
+        h += '<div class="c-banner"><span>' + icone('info') + '</span><div>' + (ehIA(filtroSdr) ? 'Você está vendo os números da <b>IA SDR</b>. Só o gestor enxerga esta visão.' : 'Você está vendo a tela de <b>' + esc(por[filtroSdr][0].nome) + '</b>, do jeito que o SDR enxerga.') + '</div></div>' + sdrBloco(por[filtroSdr], mes) + notaSdr();
         $('painel').innerHTML = h; ligar(); return;
       }
-      var tot = somaSdr(rows), totMes = somaSdr(rows.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
+      var tot = somaSdr(rowsH), totMes = somaSdr(rowsH.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
       h += '<div class="kpis">' +
         kpiSdr('Agendamentos do time (total)', int(tot.ag), 'desde o início') +
         kpiSdr('Agendamentos em ' + rotuloMes(mes), int(totMes.ag), '') +
         kpiSdr('Calls realizadas', int(tot.re), '') +
         kpiSdr('Taxa de realização', tot.taxa == null ? '-' : pct(tot.taxa), 'realizadas ÷ calls que já deveriam ter ocorrido') + '</div>';
-      var corpo = ordem.map(function (id) {
+      var corpo = humanos.map(function (id) {
         var r = por[id], t = somaSdr(r), m = somaSdr(r.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
         return '<tr><th>' + esc(r[0].nome) + '</th><td>' + esc(r[0].entrou_em ? dmy(r[0].entrou_em) : dmy(r.reduce(function (a, x) { return x.dia < a ? x.dia : a; }, r[0].dia)) + '*') + '</td><td>' + int(t.ag) + '</td><td>' + int(m.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td><td>' + (t.taxa == null ? '-' : pct(t.taxa)) + '</td></tr>';
-      }).join('') + '<tr class="vg-total"><th>Total do time</th><td></td><td>' + int(tot.ag) + '</td><td>' + int(totMes.ag) + '</td><td>' + int(tot.re) + '</td><td>' + int(tot.ns) + '</td><td>' + int(tot.fu) + '</td><td>' + (tot.taxa == null ? '-' : pct(tot.taxa)) + '</td></tr>';
+      }).join('') + '<tr class="vg-total"><th>Total do time</th><td></td><td>' + int(tot.ag) + '</td><td>' + int(totMes.ag) + '</td><td>' + int(tot.re) + '</td><td>' + int(tot.ns) + '</td><td>' + int(tot.fu) + '</td><td>' + (tot.taxa == null ? '-' : pct(tot.taxa)) + '</td></tr>' +
+        ias.map(function (id) {
+          var r = por[id], t = somaSdr(r), m = somaSdr(r.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
+          return '<tr class="c-ia"><th>' + esc(r[0].nome) + ' <small>(comparação, fora do total)</small></th><td></td><td>' + int(t.ag) + '</td><td>' + int(m.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td><td>' + (t.taxa == null ? '-' : pct(t.taxa)) + '</td></tr>';
+        }).join('');
       h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>SDR</th><th>Início</th><th>Agendamentos (total)</th><th>Agendamentos no mês</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th><th>Taxa de realização</th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
-      h += '<p class="nota">* Sem data de entrada cadastrada: mostra o primeiro agendamento registrado no CIC.</p>';
-      h += ordem.map(function (id) { return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(por[id][0].nome) + '</h2></header>' + sdrBloco(por[id], mes) + '</section>'; }).join('');
+      h += '<p class="nota">* Sem data de entrada cadastrada: mostra o primeiro agendamento registrado no CIC. A linha da IA SDR é só para comparação e só o gestor enxerga.</p>';
+      h += humanos.map(function (id) { return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(por[id][0].nome) + '</h2></header>' + sdrBloco(por[id], mes) + '</section>'; }).join('');
       $('painel').innerHTML = h + notaSdr();
       ligar();
     }, painelErro);

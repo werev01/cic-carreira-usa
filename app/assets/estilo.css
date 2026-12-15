@@ -739,3 +739,5 @@ tr.rei td strong { color: #8a6a2c; }
 .tabela.c-tabela tr.vg-total th, .tabela.c-tabela tr.vg-total td { font-weight: 600; color: var(--navy); border-top: 1px solid var(--grey); border-bottom: 0; }
 .tabela.c-tabela tbody th { border-bottom: 1px solid #eee8e6; }
 .tabela.c-tabela tr.vg-total th { border-bottom: 0; }
+.tabela.c-tabela tr.c-ia th, .tabela.c-tabela tr.c-ia td { color: var(--texto-2); font-style: italic; border-top: 1px dashed var(--grey); }
+.tabela.c-tabela tr.c-ia th small { font-weight: 400; font-size: 11px; }
