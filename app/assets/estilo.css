@@ -732,3 +732,10 @@ tr.rei td strong { color: #8a6a2c; }
 .c-badge.s-ruim { background: #f3e1d9; color: var(--erro); }
 .c-tabela td small { color: var(--texto-2); font-size: 11.5px; }
 @media (max-width: 560px) { .c-meta-val { font-size: 21px; } .c-metas { grid-template-columns: 1fr; } }
+.tabela.c-tabela td, .tabela.c-tabela thead th { text-align: right; font-variant-numeric: tabular-nums; }
+.tabela.c-tabela thead th:first-child, .tabela.c-tabela tbody th { text-align: left; }
+.tabela.c-tabela tbody th { color: var(--navy); font-size: 13px; }
+.tabela.c-tabela tbody td { border-bottom: 1px solid #eee8e6; }
+.tabela.c-tabela tr.vg-total th, .tabela.c-tabela tr.vg-total td { font-weight: 600; color: var(--navy); border-top: 1px solid var(--grey); border-bottom: 0; }
+.tabela.c-tabela tbody th { border-bottom: 1px solid #eee8e6; }
+.tabela.c-tabela tr.vg-total th { border-bottom: 0; }
