@@ -7,21 +7,28 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-04d';
+  var BUILD = '2026-12-15a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
     inicio:    { rotulo: 'Início',             desc: 'Resumo do período: custo, passagem e volume do funil, evolução e comparativo.', ic: 'inicio' },
     visao:     { rotulo: 'Visão geral',        desc: 'Uma linha por funil com os números do mês.', ic: 'visao' },
     funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial.', ic: 'funil' },
+    // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
+    closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
+    meu:       { rotulo: 'Minha tela',         desc: 'Suas metas do mês, o seu ritmo e o que falta para bater.', ic: 'alvo', papeis: ['closer'] },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
   };
+  function telasDoPapel() {
+    return Object.keys(TELAS).filter(function (k) { return (TELAS[k].papeis || ['gestor']).indexOf(papel) >= 0; });
+  }
   var VISOES = { trafego: 'Tráfego', organico: 'Orgânico', geral: 'Geral' };
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   var DIAS_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null, usuario = null;
+  var papel = 'gestor';       // gestor ou closer (cic_acessos.papel). Closer só vê "Minha tela".
   var cfg = { data_inicio: '2026-11-20', fuso: 'America/Sao_Paulo' };
   var funis = [];
   var cache = {};             // mes -> linhas da vw_kpi_dia
@@ -134,13 +141,13 @@
       sb.auth.getSession().then(function (s) { entrar(s.data.session); });
     });
   });
-  function sair() { sb.auth.signOut().then(function () { cache = {}; tudo = null; homeExtra = null; usuario = null; mostrarAcesso('v-login'); }); }
+  function sair() { sb.auth.signOut().then(function () { cache = {}; tudo = null; homeExtra = null; usuario = null; papel = 'gestor'; mostrarAcesso('v-login'); }); }
   $('btn-sair').addEventListener('click', sair);
   $('sair-sem-acesso').addEventListener('click', sair);
 
   // ---------- casca ----------
   function montarMenu() {
-    $('menu').innerHTML = Object.keys(TELAS).map(function (k) {
+    $('menu').innerHTML = telasDoPapel().map(function (k) {
       return '<a href="#/' + k + '" data-tela="' + k + '"><span class="ic">' + icone(TELAS[k].ic) + '</span><span class="menu-txt">' + esc(TELAS[k].rotulo) + '</span></a>';
     }).join('');
   }
@@ -161,9 +168,14 @@
     usuario = sessao && sessao.user;
     if (!usuario) { mostrarAcesso('v-login'); return; }
     // ter login não basta: o e-mail precisa estar liberado em cic_acessos (igual ao CIC da Martha)
+    // gestor: vê tudo (cic_tem_acesso). closer: só a própria tela, pela função closer_mes (migration 0017).
     sb.rpc('cic_tem_acesso').then(function (r) {
-      if (r.error || r.data !== true) { mostrarAcesso('v-sem-acesso'); return; }
-      abrirCic();
+      if (!r.error && r.data === true) { papel = 'gestor'; abrirCic(); return; }
+      sb.from('cic_acessos').select('papel,ativo').maybeSingle().then(function (a) {
+        if (a.error || !a.data || !a.data.ativo || a.data.papel !== 'closer') { mostrarAcesso('v-sem-acesso'); return; }
+        papel = 'closer';
+        abrirCic();
+      }, function () { mostrarAcesso('v-sem-acesso'); });
     });
   }
 
@@ -173,6 +185,12 @@
     $('usuario-nome').textContent = usuario.email || '';
     montarMenu();
     aplicaRecolhido(ler('cic-usa-menu-recolhido') === '1');
+    if (papel === 'closer') {
+      // closer não lê funis nem cic_config (RLS só para gestor): usa os padrões e vai direto para a própria tela
+      filtro.mes = hojeLocal().slice(0, 7);
+      rota();
+      return;
+    }
     carregarBase().then(rota, function (e) { painelErro(e); });
   }
 
@@ -194,7 +212,8 @@
   function rota() {
     var h = (location.hash || '').replace(/^#\/?/, '');
     if (/access_token|error_description|type=/.test(h)) h = '';
-    var tela = TELAS[h] ? h : 'inicio';
+    var liberadas = telasDoPapel();
+    var tela = liberadas.indexOf(h) >= 0 ? h : liberadas[0];
     Array.prototype.forEach.call(document.querySelectorAll('#menu a'), function (a) { a.classList.toggle('ativo', a.dataset.tela === tela); });
     $('tela-titulo').textContent = TELAS[tela].rotulo;
     $('tela-desc').textContent = TELAS[tela].desc;
@@ -202,6 +221,8 @@
     if (tela === 'inicio') telaInicio();
     else if (tela === 'visao') telaVisao();
     else if (tela === 'funil') telaFunil();
+    else if (tela === 'closers') telaClosers();
+    else if (tela === 'meu') telaMinha();
     else telaQualidade();
   }
   window.addEventListener('hashchange', function () { if (usuario) rota(); });
@@ -779,6 +800,195 @@
           }).join('') + '</tbody></table></div></section>';
       }).join('');
       $('painel').innerHTML = resumo + blocos;
+    }, painelErro);
+  }
+
+  // ---------- telas dos closers (doc 34) ----------
+  // Fonte única: função closer_mes(p_mes) no banco (migration 0017). Gestor recebe todas as linhas (mais "Sem closer");
+  // closer recebe só a própria. Realizadas = Reunião Realizada Sim; vendas e faturamento = negócios ganhos no mês.
+  var MES_MIN_CLOSERS = '2026-12';
+  var N = function (v) { return v == null ? null : +v; };
+  function brl(v) { return v == null || isNaN(v) ? '-' : 'R$ ' + nf2.format(v); }
+  function mesCloser() { return filtro.mes && filtro.mes >= MES_MIN_CLOSERS ? filtro.mes : (hojeLocal().slice(0, 7) < MES_MIN_CLOSERS ? MES_MIN_CLOSERS : hojeLocal().slice(0, 7)); }
+  function opcoesMesCloser() {
+    var hoje = hojeLocal().slice(0, 7), p = MES_MIN_CLOSERS.split('-'), y = +p[0], m = +p[1], out = [];
+    while ((y + '-' + String(m).padStart(2, '0')) <= hoje) { out.push(y + '-' + String(m).padStart(2, '0')); m++; if (m > 12) { m = 1; y++; } }
+    if (!out.length) out.push(MES_MIN_CLOSERS);
+    return out.reverse();
+  }
+  function seletorMesCloser(mes) {
+    return '<div class="filtros"><label class="seletor">Mês <select id="f-mes-c">' + opcoesMesCloser().map(function (m) {
+      return '<option value="' + m + '"' + (mes === m ? ' selected' : '') + '>' + rotuloMes(m) + '</option>'; }).join('') + '</select></label></div>';
+  }
+  function ligarMesCloser(render) {
+    var el = $('f-mes-c');
+    if (el) el.addEventListener('change', function () { filtro.mes = el.value; render(); });
+  }
+  function carregarClosers(mes) {
+    return sb.rpc('closer_mes', { p_mes: mes + '-01' }).then(function (r) {
+      if (r.error) throw r.error;
+      return r.data || [];
+    });
+  }
+  function pct2(v) { return v == null ? '-' : nf2.format(v * 100) + '%'; }
+
+  // As 4 metas do closer, com estado (s-bom, s-ok, s-ruim) e as contas de ritmo
+  function metasDoCloser(r) {
+    var fim = r.dias_restantes === 0;                       // mês encerrado: vale o resultado, não a projeção
+    var esperado = r.dias_uteis ? r.dias_decorridos / r.dias_uteis : null;   // fatia do mês que já passou
+    function estado(atual, meta, proj) {
+      if (meta == null || atual == null) return '';
+      var ref = fim ? atual : (proj != null ? proj : atual);
+      return ref >= meta ? 's-bom' : (ref >= meta * 0.8 ? 's-ok' : 's-ruim');
+    }
+    var calls = N(r.realizadas), fat = N(r.faturamento), conv = N(r.conversao), tk = N(r.ticket_medio);
+    var mc = N(r.meta_calls), mv = N(r.meta_conversao), mt = N(r.meta_ticket), mf = N(r.meta_faturamento);
+    return [
+      { k: 'calls', rot: 'Calls realizadas', atual: calls, meta: mc, fmt: int, proj: N(r.proj_calls), precisa: N(r.precisa_calls_dia), un: 'calls', cumul: true, esperado: esperado, estado: estado(calls, mc, N(r.proj_calls)) },
+      { k: 'conv', rot: 'Conversão (venda ÷ call realizada)', atual: conv, meta: mv, fmt: pct, estado: estado(conv, mv, conv) },
+      { k: 'ticket', rot: 'Ticket médio', atual: tk, meta: mt, fmt: usd, estado: estado(tk, mt, tk) },
+      { k: 'fat', rot: 'Faturamento', atual: fat, meta: mf, fmt: usd, proj: N(r.proj_faturamento), precisa: N(r.precisa_faturamento_dia), un: 'de faturamento', cumul: true, esperado: esperado, estado: estado(fat, mf, N(r.proj_faturamento)) }
+    ];
+  }
+  function metaHtml(m, r) {
+    var fim = r.dias_restantes === 0;
+    var feito = m.meta ? Math.min(100, Math.round(100 * (m.atual || 0) / m.meta)) : 0;
+    var h = '<div class="c-meta ' + m.estado + '"><div class="c-meta-topo"><span class="c-meta-rot">' + esc(m.rot) + '</span>' +
+      '<span class="c-meta-val">' + esc(m.atual == null ? '-' : m.fmt(m.atual)) + ' <small>de ' + esc(m.meta == null ? 'meta não definida' : m.fmt(m.meta)) + '</small></span></div>';
+    h += '<div class="regua-trilho"><div class="regua-feito" style="width:' + feito + '%"></div>' +
+      (m.cumul && m.esperado != null && !fim ? '<div class="regua-marco" style="left:' + Math.round(m.esperado * 100) + '%" title="Onde deveria estar hoje"></div>' : '') + '</div>';
+    var l = [];
+    if (m.meta == null) {
+      l.push('Sem meta definida para este mês.');
+    } else if (m.cumul) {
+      var falta = Math.max(m.meta - (m.atual || 0), 0);
+      if (falta <= 0) l.push('<b>Meta batida.</b>');
+      else {
+        l.push('Faltam <b>' + esc(m.fmt(falta)) + '</b>');
+        if (!fim && m.proj != null) l.push('No ritmo atual você termina em <b>' + esc(m.fmt(m.proj)) + '</b> (' + nf0.format(100 * m.proj / m.meta) + '% da meta)');
+        if (!fim && m.precisa != null) l.push('Precisa de <b>' + esc(m.k === 'fat' ? usd(m.precisa) : nf1.format(m.precisa)) + '</b> ' + esc(m.un) + ' por dia útil daqui para frente');
+        if (fim) l.push('Mês encerrado.');
+      }
+    } else if (m.k === 'conv') {
+      if (m.atual == null) l.push('Ainda sem call realizada no mês.');
+      else {
+        var dif = (m.atual - m.meta) * 100;
+        l.push(dif >= 0 ? 'Acima da meta em <b>' + nf1.format(dif) + ' p.p.</b>' : 'Abaixo da meta em <b>' + nf1.format(-dif) + ' p.p.</b>');
+        var precisaV = Math.ceil(m.meta * (N(r.realizadas) || 0) - 1e-9), vend = N(r.vendas) || 0;
+        if (vend < precisaV) l.push('Com as calls já realizadas, faltam <b>' + (precisaV - vend) + '</b> venda' + (precisaV - vend > 1 ? 's' : '') + ' para chegar na meta');
+      }
+    } else if (m.k === 'ticket') {
+      if (m.atual == null) l.push('Ainda sem venda no mês.');
+      else l.push(m.atual >= m.meta ? 'Acima do mínimo em <b>' + esc(usd(m.atual - m.meta)) + '</b>' : 'Abaixo do mínimo em <b>' + esc(usd(m.meta - m.atual)) + '</b>');
+    }
+    return h + '<ul class="c-linhas">' + l.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
+  }
+  function resumoRitmo(r, ms) {
+    var atrasadas = ms.filter(function (m) { return m.estado === 's-ruim' || m.estado === 's-ok'; });
+    var fim = r.dias_restantes === 0;
+    if (!atrasadas.length) return '<div class="c-banner bom"><span>' + icone('alvo') + '</span><div><b>' + (fim ? 'Metas do mês batidas.' : 'No ritmo para bater as metas do mês.') + '</b></div></div>';
+    return '<div class="c-banner"><span>' + icone('alvo') + '</span><div><b>' + (fim ? 'Mês encerrado com ' : 'Atenção: ') + atrasadas.length + ' de ' + ms.length + ' metas ' + (fim ? 'abaixo do esperado' : 'abaixo do ritmo') + '.</b> ' +
+      atrasadas.map(function (m) { return esc(m.rot.split(' (')[0]); }).join(', ') + '.</div></div>';
+  }
+  // Remuneração: só vem preenchida do banco para o gestor, ou para o closer quando mostrar_remuneracao_closer = true
+  function remHtml(r) {
+    if (r.degrau == null) return '';
+    var ticketRef = N(r.meta_ticket) || 2000, falta = N(r.falta_prox_usd);
+    var itens = [
+      ['Degrau atual', esc(r.degrau), 'taxa de ' + pct2(N(r.comissao_pct)) + ' sobre o cash collected'],
+      ['Comissão estimada', brl(N(r.comissao_estimada_brl)), 'sobre ' + usd(N(r.cash)) + ' já coletados'],
+      ['Fixo', brl(N(r.fixo_brl)), 'por mês'],
+      ['Bônus máximo liberado', brl(N(r.bonus_max_brl)), r.bonus_liberado ? 'se bater todas as metas do bônus' : 'libera de Prata para cima e com 80 calls ou mais'],
+      ['Próximo degrau', r.prox_degrau ? esc(r.prox_degrau) : 'Último degrau', r.prox_degrau && falta != null ? 'faltam ' + usd(falta) + ' (≈ ' + Math.ceil(falta / ticketRef) + ' vendas no ticket de ' + usd(ticketRef) + ')' : ''],
+      ['No ritmo atual termina em', esc(r.proj_degrau || '-'), 'projeção do faturamento do mês']
+    ];
+    return '<div class="c-rem-grid">' + itens.map(function (i) {
+      return '<div class="c-rem-item"><span>' + esc(i[0]) + '</span><b>' + i[1] + '</b>' + (i[2] ? '<em>' + esc(i[2]) + '</em>' : '') + '</div>'; }).join('') + '</div>' +
+      '<p class="nota">Estimativa, não é o valor final a pagar. Comissão sobre o cash collected, convertida pelo câmbio de referência do CIC. Abaixo do piso do primeiro degrau mantém a taxa de 0,5% e fica sinalizado (regra ainda em definição).</p>';
+  }
+  function notaMetodo() {
+    return '<p class="nota">Calls realizadas = reuniões que o closer marcou como "Realizada = Sim" no Pipedrive (reunião passada sem marcação não entra). Vendas e faturamento = negócios ganhos no mês, pelo closer do campo Vendedor da Reunião. Ritmo = dias úteis do mês (sem fim de semana e feriados).</p>';
+  }
+  function cabecaDias(r) {
+    return rotuloMes(String(r.mes).slice(0, 7)) + ' · dia útil ' + Math.min(r.dias_decorridos, r.dias_uteis) + ' de ' + r.dias_uteis + (r.dias_restantes ? ' · ' + r.dias_restantes + ' restante' + (r.dias_restantes > 1 ? 's' : '') : ' · mês encerrado');
+  }
+
+  // Tela do closer
+  function telaMinha() {
+    painelMsg('Carregando...');
+    var mes = mesCloser();
+    carregarClosers(mes).then(function (rows) {
+      var r = rows.filter(function (x) { return x.opcao_id != null; })[0];
+      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + '</div>';
+      if (!r) { $('painel').innerHTML = h + '<p class="painel-msg">Sem dados seus neste mês.</p>'; ligarMesCloser(telaMinha); return; }
+      var ms = metasDoCloser(r);
+      $('tela-titulo').textContent = r.nome;
+      h += '<p class="periodo">' + esc(cabecaDias(r)) + '</p>' + resumoRitmo(r, ms) +
+        '<div class="c-metas">' + ms.map(function (m) { return metaHtml(m, r); }).join('') + '</div>';
+      var rem = remHtml(r);
+      if (rem) h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Sua remuneração no mês</h2><p>Degrau definido pelo faturamento do mês.</p></header>' + rem + '</section>';
+      h += '<p class="nota">O traço marrom na barra mostra onde você deveria estar hoje para fechar o mês na meta.</p>' + notaMetodo();
+      $('painel').innerHTML = h;
+      ligarMesCloser(telaMinha);
+    }, painelErro);
+  }
+
+  // Tela do gestor: os closers lado a lado
+  function telaClosers() {
+    painelMsg('Carregando...');
+    var mes = mesCloser();
+    carregarClosers(mes).then(function (rows) {
+      var closers = rows.filter(function (x) { return x.opcao_id != null; });
+      var semDono = rows.filter(function (x) { return x.opcao_id == null; })[0];
+      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + '</div>';
+      if (!closers.length) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum closer cadastrado.</p>'; ligarMesCloser(telaClosers); return; }
+      var base = closers[0];
+      var soma = function (k) { return closers.reduce(function (a, x) { return a + (N(x[k]) || 0); }, 0); };
+      var tCalls = soma('realizadas'), tVendas = soma('vendas'), tFat = soma('faturamento'), tMetaCalls = soma('meta_calls'), tMetaFat = soma('meta_faturamento');
+      var tProjFat = soma('proj_faturamento');
+      var verRem = closers.some(function (x) { return x.degrau != null; });
+      var metasPor = {};
+      closers.forEach(function (x) { metasPor[x.opcao_id] = metasDoCloser(x); });
+
+      h += '<p class="periodo">' + esc(cabecaDias(base)) + '</p>';
+      h += '<div class="kpis">' +
+        '<div class="kpi"><div class="kpi-rotulo">Calls realizadas (time)</div><div class="kpi-valor">' + int(tCalls) + '</div><div class="kpi-sub">de ' + int(tMetaCalls) + ' na meta</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Conversão do time</div><div class="kpi-valor">' + pct(div(tVendas, tCalls)) + '</div><div class="kpi-sub">' + int(tVendas) + ' venda' + (tVendas === 1 ? '' : 's') + ' em ' + int(tCalls) + ' calls</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Faturamento (time)</div><div class="kpi-valor">' + usd(tFat) + '</div><div class="kpi-sub">de ' + usd(tMetaFat) + ' na meta</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Projeção de faturamento</div><div class="kpi-valor">' + usd(tProjFat) + '</div><div class="kpi-sub">no ritmo atual de cada closer</div></div></div>';
+
+      var cab = '<tr><th>Closer</th><th>Calls realizadas</th><th>Conversão</th><th>Vendas</th><th>Ticket médio</th><th>Faturamento</th><th>Projeção de calls</th><th>Projeção de faturamento</th><th>No ritmo</th>' + (verRem ? '<th>Degrau</th><th>Comissão estimada</th>' : '') + '</tr>';
+      var corpo = closers.map(function (x) {
+        var ms = metasPor[x.opcao_id], bons = ms.filter(function (m) { return m.estado === 's-bom'; }).length;
+        var cls = bons === ms.length ? 's-bom' : (bons >= 2 ? 's-ok' : 's-ruim');
+        return '<tr><th>' + esc(x.nome) + '</th>' +
+          '<td>' + int(N(x.realizadas)) + ' <small>/ ' + (x.meta_calls == null ? '-' : int(N(x.meta_calls))) + '</small></td>' +
+          '<td>' + pct(N(x.conversao)) + ' <small>/ ' + pct(N(x.meta_conversao)) + '</small></td>' +
+          '<td>' + int(N(x.vendas)) + '</td>' +
+          '<td>' + usd(N(x.ticket_medio)) + '</td>' +
+          '<td>' + usd(N(x.faturamento)) + ' <small>/ ' + (x.meta_faturamento == null ? '-' : usd(N(x.meta_faturamento))) + '</small></td>' +
+          '<td>' + int(N(x.proj_calls)) + '</td><td>' + usd(N(x.proj_faturamento)) + '</td>' +
+          '<td><span class="c-badge ' + cls + '">' + bons + ' de ' + ms.length + '</span></td>' +
+          (verRem ? '<td>' + esc(x.degrau || '-') + '</td><td>' + brl(N(x.comissao_estimada_brl)) + '</td>' : '') + '</tr>';
+      }).join('') +
+        '<tr class="vg-total"><th>Total do time</th><td>' + int(tCalls) + ' <small>/ ' + int(tMetaCalls) + '</small></td><td>' + pct(div(tVendas, tCalls)) + '</td><td>' + int(tVendas) + '</td><td>' + usd(div(tFat, tVendas)) + '</td>' +
+        '<td>' + usd(tFat) + ' <small>/ ' + usd(tMetaFat) + '</small></td><td>' + int(soma('proj_calls')) + '</td><td>' + usd(tProjFat) + '</td><td></td>' + (verRem ? '<td></td><td>' + brl(soma('comissao_estimada_brl')) + '</td>' : '') + '</tr>';
+      h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead>' + cab + '</thead><tbody>' + corpo + '</tbody></table></div>';
+
+      if (semDono && (N(semDono.vendas) || N(semDono.realizadas))) {
+        h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(N(semDono.vendas)) + ' venda' + (N(semDono.vendas) === 1 ? '' : 's') + ' (' + usd(N(semDono.faturamento)) + ') sem closer válido no mês.</b> ' +
+          'O campo Vendedor da Reunião está vazio ou com alguém que não é closer ativo, então essas vendas não entram na tela de nenhum closer. Total do mês com elas: ' + usd(tFat + (N(semDono.faturamento) || 0)) + '. Corrigir no Pipedrive.</div></div>';
+      }
+
+      // as telas individuais, uma por closer (é o que cada um vê)
+      h += closers.map(function (x) {
+        var ms = metasPor[x.opcao_id], rem = remHtml(x);
+        return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(x.nome) + '</h2><p>Visão individual: o que ' + esc(x.nome.split(' ')[0]) + ' enxerga na tela dele.</p></header>' + resumoRitmo(x, ms) +
+          '<div class="c-metas">' + ms.map(function (m) { return metaHtml(m, x); }).join('') + '</div>' + (rem ? '<h3 class="c-sub">Remuneração</h3>' + rem : '') + '</section>';
+      }).join('');
+      h += '<p class="nota">O traço marrom na barra mostra onde cada closer deveria estar hoje para fechar o mês na meta. A remuneração só aparece para o closer quando for ligada em cic_config (mostrar_remuneracao_closer).</p>' + notaMetodo();
+      $('painel').innerHTML = h;
+      ligarMesCloser(telaClosers);
     }, painelErro);
   }
 
