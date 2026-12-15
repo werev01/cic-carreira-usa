@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-15a';
+  var BUILD = '2026-12-15b';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -807,6 +807,7 @@
   // Fonte única: função closer_mes(p_mes) no banco (migration 0017). Gestor recebe todas as linhas (mais "Sem closer");
   // closer recebe só a própria. Realizadas = Reunião Realizada Sim; vendas e faturamento = negócios ganhos no mês.
   var MES_MIN_CLOSERS = '2026-12';
+  var filtroCloser = '';   // gestor: '' = time todo; senão opcao_id do closer (visão como o closer enxerga)
   var N = function (v) { return v == null ? null : +v; };
   function brl(v) { return v == null || isNaN(v) ? '-' : 'R$ ' + nf2.format(v); }
   function mesCloser() { return filtro.mes && filtro.mes >= MES_MIN_CLOSERS ? filtro.mes : (hojeLocal().slice(0, 7) < MES_MIN_CLOSERS ? MES_MIN_CLOSERS : hojeLocal().slice(0, 7)); }
@@ -940,9 +941,27 @@
     carregarClosers(mes).then(function (rows) {
       var closers = rows.filter(function (x) { return x.opcao_id != null; });
       var semDono = rows.filter(function (x) { return x.opcao_id == null; })[0];
-      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + '</div>';
-      if (!closers.length) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum closer cadastrado.</p>'; ligarMesCloser(telaClosers); return; }
+      var seletorCl = '<div class="filtros"><label class="seletor">Closer <select id="f-closer"><option value="">Time todo</option>' + closers.map(function (x) {
+        return '<option value="' + x.opcao_id + '"' + (String(x.opcao_id) === filtroCloser ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select></label></div>';
+      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + seletorCl + '</div>';
+      var ligarTudo = function () {
+        ligarMesCloser(telaClosers);
+        var fc = $('f-closer');
+        if (fc) fc.addEventListener('change', function () { filtroCloser = fc.value; telaClosers(); });
+      };
+      if (!closers.length) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum closer cadastrado.</p>'; ligarTudo(); return; }
       var base = closers[0];
+      var escolhido = closers.filter(function (x) { return String(x.opcao_id) === filtroCloser; })[0];
+      if (escolhido) {   // visão individual: a mesma tela que o closer vê em "Minha tela"
+        var msE = metasDoCloser(escolhido), remE = remHtml(escolhido);
+        h += '<p class="periodo">' + esc(cabecaDias(escolhido)) + '</p>' +
+          '<div class="c-banner"><span>' + icone('info') + '</span><div>Você está vendo a tela de <b>' + esc(escolhido.nome) + '</b>, do jeito que o closer enxerga. A remuneração abaixo só aparece para o closer quando for ligada em cic_config (mostrar_remuneracao_closer).</div></div>' +
+          resumoRitmo(escolhido, msE) + '<div class="c-metas">' + msE.map(function (m) { return metaHtml(m, escolhido); }).join('') + '</div>' +
+          (remE ? '<section class="bloco c-bloco"><header class="h-sec"><h2>Remuneração no mês (só gestor, por enquanto)</h2></header>' + remE + '</section>' : '') + notaMetodo();
+        $('painel').innerHTML = h;
+        ligarTudo();
+        return;
+      }
       var soma = function (k) { return closers.reduce(function (a, x) { return a + (N(x[k]) || 0); }, 0); };
       var tCalls = soma('realizadas'), tVendas = soma('vendas'), tFat = soma('faturamento'), tMetaCalls = soma('meta_calls'), tMetaFat = soma('meta_faturamento');
       var tProjFat = soma('proj_faturamento');
@@ -988,7 +1007,7 @@
       }).join('');
       h += '<p class="nota">O traço marrom na barra mostra onde cada closer deveria estar hoje para fechar o mês na meta. A remuneração só aparece para o closer quando for ligada em cic_config (mostrar_remuneracao_closer).</p>' + notaMetodo();
       $('painel').innerHTML = h;
-      ligarMesCloser(telaClosers);
+      ligarTudo();
     }, painelErro);
   }
 
