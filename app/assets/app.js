@@ -813,6 +813,7 @@
   var filtroSdr = '';      // gestor: '' = time todo; senão opcao_id do SDR
   var filtroCloser = '';   // gestor: '' = time todo; senão opcao_id do closer (visão como o closer enxerga)
   var N = function (v) { return v == null ? null : +v; };
+  function usd0(v) { return v == null || isNaN(v) ? '-' : 'US$ ' + nf0.format(v); }   // dólar sem centavos nas telas dos closers
   function brl(v) { return v == null || isNaN(v) ? '-' : 'R$ ' + nf2.format(v); }
   // ---------- filtro de período (hoje, ontem, semana, mês, personalizado) ----------
   // Vale para as telas dos closers e dos SDRs. Semana = segunda a domingo. Meta de calls e faturamento é proporcional
@@ -883,8 +884,8 @@
     return [
       { k: 'calls', rot: 'Calls realizadas', atual: calls, meta: mc, fmt: int, proj: N(r.proj_calls), precisa: N(r.precisa_calls_dia), un: 'calls', cumul: true, esperado: esperado, estado: estado(calls, mc, N(r.proj_calls)) },
       { k: 'conv', rot: 'Conversão (venda ÷ call realizada)', atual: conv, meta: mv, fmt: pct, estado: estado(conv, mv, conv) },
-      { k: 'ticket', rot: 'Ticket médio', atual: tk, meta: mt, fmt: usd, estado: estado(tk, mt, tk) },
-      { k: 'fat', rot: 'Faturamento', atual: fat, meta: mf, fmt: usd, proj: N(r.proj_faturamento), precisa: N(r.precisa_faturamento_dia), un: 'de faturamento', cumul: true, esperado: esperado, estado: estado(fat, mf, N(r.proj_faturamento)) }
+      { k: 'ticket', rot: 'Ticket médio', atual: tk, meta: mt, fmt: usd0, estado: estado(tk, mt, tk) },
+      { k: 'fat', rot: 'Faturamento', atual: fat, meta: mf, fmt: usd0, proj: N(r.proj_faturamento), precisa: N(r.precisa_faturamento_dia), un: 'de faturamento', cumul: true, esperado: esperado, estado: estado(fat, mf, N(r.proj_faturamento)) }
     ];
   }
   function metaHtml(m, r) {
@@ -903,7 +904,7 @@
       else {
         l.push('Faltam <b>' + esc(m.fmt(falta)) + '</b>');
         if (!fim && m.proj != null) l.push('No ritmo atual você termina em <b>' + esc(m.fmt(m.proj)) + '</b> (' + nf0.format(100 * m.proj / m.meta) + '% da meta)');
-        if (!fim && m.precisa != null) l.push('Precisa de <b>' + esc(m.k === 'fat' ? usd(m.precisa) : nf1.format(m.precisa)) + '</b> ' + esc(m.un) + ' por dia útil daqui para frente');
+        if (!fim && m.precisa != null) l.push('Precisa de <b>' + esc(m.k === 'fat' ? usd0(m.precisa) : String(Math.ceil(m.precisa))) + '</b> ' + esc(m.un) + ' por dia útil daqui para frente');
         if (fim) l.push('Período encerrado.');
       }
     } else if (m.k === 'conv') {
@@ -916,7 +917,7 @@
       }
     } else if (m.k === 'ticket') {
       if (m.atual == null) l.push('Ainda sem venda no período.');
-      else l.push(m.atual >= m.meta ? 'Acima do mínimo em <b>' + esc(usd(m.atual - m.meta)) + '</b>' : 'Abaixo do mínimo em <b>' + esc(usd(m.meta - m.atual)) + '</b>');
+      else l.push(m.atual >= m.meta ? 'Acima do mínimo em <b>' + esc(usd0(m.atual - m.meta)) + '</b>' : 'Abaixo do mínimo em <b>' + esc(usd0(m.meta - m.atual)) + '</b>');
     }
     return h + '<ul class="c-linhas">' + l.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
   }
@@ -933,10 +934,10 @@
     var ticketRef = N(r.meta_ticket) || 2000, falta = N(r.falta_prox_usd);
     var itens = [
       ['Degrau atual', esc(r.degrau), 'taxa de ' + pct2(N(r.comissao_pct)) + ' sobre o cash collected'],
-      ['Comissão estimada', brl(N(r.comissao_estimada_brl)), 'sobre ' + usd(N(r.cash)) + ' já coletados'],
+      ['Comissão estimada', brl(N(r.comissao_estimada_brl)), 'sobre ' + usd0(N(r.cash)) + ' já coletados'],
       ['Fixo', brl(N(r.fixo_brl)), 'por mês'],
       ['Bônus máximo liberado', brl(N(r.bonus_max_brl)), r.bonus_liberado ? 'se bater todas as metas do bônus' : 'libera de Prata para cima e com 80 calls ou mais'],
-      ['Próximo degrau', r.prox_degrau ? esc(r.prox_degrau) : 'Último degrau', r.prox_degrau && falta != null ? 'faltam ' + usd(falta) + ' (≈ ' + Math.ceil(falta / ticketRef) + ' vendas no ticket de ' + usd(ticketRef) + ')' : ''],
+      ['Próximo degrau', r.prox_degrau ? esc(r.prox_degrau) : 'Último degrau', r.prox_degrau && falta != null ? 'faltam ' + usd0(falta) + ' (≈ ' + Math.ceil(falta / ticketRef) + ' vendas no ticket de ' + usd0(ticketRef) + ')' : ''],
       ['No ritmo atual termina em', esc(r.proj_degrau || '-'), 'projeção do faturamento do mês']
     ];
     return '<div class="c-rem-grid">' + itens.map(function (i) {
@@ -1015,8 +1016,8 @@
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Calls realizadas (time)</div><div class="kpi-valor">' + int(tCalls) + '</div><div class="kpi-sub">de ' + int(tMetaCalls) + ' na meta</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Conversão do time</div><div class="kpi-valor">' + pct(div(tVendas, tCalls)) + '</div><div class="kpi-sub">' + int(tVendas) + ' venda' + (tVendas === 1 ? '' : 's') + ' em ' + int(tCalls) + ' calls</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Faturamento (time)</div><div class="kpi-valor">' + usd(tFat) + '</div><div class="kpi-sub">de ' + usd(tMetaFat) + ' na meta</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Projeção de faturamento</div><div class="kpi-valor">' + usd(tProjFat) + '</div><div class="kpi-sub">no ritmo atual de cada closer</div></div></div>';
+        '<div class="kpi"><div class="kpi-rotulo">Faturamento (time)</div><div class="kpi-valor">' + usd0(tFat) + '</div><div class="kpi-sub">de ' + usd0(tMetaFat) + ' na meta</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Projeção de faturamento</div><div class="kpi-valor">' + usd0(tProjFat) + '</div><div class="kpi-sub">no ritmo atual de cada closer</div></div></div>';
       h += '<div class="c-graficos">' + graficoRitmo('Faturamento do time, acumulado (US$)', somarDias(diasAll), 'faturamento', tMetaFat, base.dias_uteis, true) +
         graficoRitmo('Calls do time (acumuladas)', somarDias(diasAll), 'calls', tMetaCalls, base.dias_uteis, false) + '</div>' +
         '<div class="c-graficos">' + corridaHtml(closers, 'faturamento', 'meta_faturamento', 'Faturamento por closer', true) + corridaHtml(closers, 'realizadas', 'meta_calls', 'Calls realizadas por closer', false) + '</div>';
@@ -1029,19 +1030,19 @@
           '<td>' + int(N(x.realizadas)) + ' <small>/ ' + (x.meta_calls == null ? '-' : int(N(x.meta_calls))) + '</small></td>' +
           '<td>' + pct(N(x.conversao)) + ' <small>/ ' + pct(N(x.meta_conversao)) + '</small></td>' +
           '<td>' + int(N(x.vendas)) + '</td>' +
-          '<td>' + usd(N(x.ticket_medio)) + '</td>' +
-          '<td>' + usd(N(x.faturamento)) + ' <small>/ ' + (x.meta_faturamento == null ? '-' : usd(N(x.meta_faturamento))) + '</small></td>' +
-          '<td>' + int(N(x.proj_calls)) + '</td><td>' + usd(N(x.proj_faturamento)) + '</td>' +
+          '<td>' + usd0(N(x.ticket_medio)) + '</td>' +
+          '<td>' + usd0(N(x.faturamento)) + ' <small>/ ' + (x.meta_faturamento == null ? '-' : usd0(N(x.meta_faturamento))) + '</small></td>' +
+          '<td>' + int(N(x.proj_calls)) + '</td><td>' + usd0(N(x.proj_faturamento)) + '</td>' +
           '<td><span class="c-badge ' + cls + '">' + bons + ' de ' + ms.length + '</span></td>' +
           (verRem ? '<td>' + esc(x.degrau || '-') + '</td><td>' + brl(N(x.comissao_estimada_brl)) + '</td>' : '') + '</tr>';
       }).join('') +
-        '<tr class="vg-total"><th>Total do time</th><td>' + int(tCalls) + ' <small>/ ' + int(tMetaCalls) + '</small></td><td>' + pct(div(tVendas, tCalls)) + '</td><td>' + int(tVendas) + '</td><td>' + usd(div(tFat, tVendas)) + '</td>' +
-        '<td>' + usd(tFat) + ' <small>/ ' + usd(tMetaFat) + '</small></td><td>' + int(soma('proj_calls')) + '</td><td>' + usd(tProjFat) + '</td><td></td>' + (verRem ? '<td></td><td>' + brl(soma('comissao_estimada_brl')) + '</td>' : '') + '</tr>';
+        '<tr class="vg-total"><th>Total do time</th><td>' + int(tCalls) + ' <small>/ ' + int(tMetaCalls) + '</small></td><td>' + pct(div(tVendas, tCalls)) + '</td><td>' + int(tVendas) + '</td><td>' + usd0(div(tFat, tVendas)) + '</td>' +
+        '<td>' + usd0(tFat) + ' <small>/ ' + usd0(tMetaFat) + '</small></td><td>' + int(soma('proj_calls')) + '</td><td>' + usd0(tProjFat) + '</td><td></td>' + (verRem ? '<td></td><td>' + brl(soma('comissao_estimada_brl')) + '</td>' : '') + '</tr>';
       h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead>' + cab + '</thead><tbody>' + corpo + '</tbody></table></div>';
 
       if (semDono && (N(semDono.vendas) || N(semDono.realizadas))) {
-        h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(N(semDono.vendas)) + ' venda' + (N(semDono.vendas) === 1 ? '' : 's') + ' (' + usd(N(semDono.faturamento)) + ') sem closer válido no período.</b> ' +
-          'O campo Vendedor da Reunião está vazio ou com alguém que não é closer ativo, então essas vendas não entram na tela de nenhum closer. Total do período com elas: ' + usd(tFat + (N(semDono.faturamento) || 0)) + '. Corrigir no Pipedrive.</div></div>';
+        h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(N(semDono.vendas)) + ' venda' + (N(semDono.vendas) === 1 ? '' : 's') + ' (' + usd0(N(semDono.faturamento)) + ') sem closer válido no período.</b> ' +
+          'O campo Vendedor da Reunião está vazio ou com alguém que não é closer ativo, então essas vendas não entram na tela de nenhum closer. Total do período com elas: ' + usd0(tFat + (N(semDono.faturamento) || 0)) + '. Corrigir no Pipedrive.</div></div>';
       }
 
       // as telas individuais, uma por closer (é o que cada um vê)
@@ -1094,10 +1095,10 @@
     return { N: N, k: k, real: real, ideal: ideal, proj: proj, meta: meta, datas: [''].concat(uteis) };
   }
   function graficoRitmo(titulo, diasRows, campo, meta, nUteis, moeda) {
-    if (meta == null || !nUteis || nUteis < 3) return '';
+    if (!meta || !nUteis || nUteis < 3) return '';
     var S = serieRitmo(diasRows, campo, meta, nUteis), N = S.N, k = S.k;
     var W = 560, H = 250, ml = 44, mr = 96, mt = 16, mb = 30, pw = W - ml - mr, ph = H - mt - mb;
-    var topo = Math.max(meta, S.proj || 0, S.real[k] || 0) * 1.04, passo = passoBonito(topo / 4), ymax = passo * Math.ceil(topo / passo);
+    var topo = Math.max(meta, S.proj || 0, S.real[k] || 0) * 1.04, passo = passoBonito(topo / 4); if (!moeda) passo = Math.max(1, Math.ceil(passo)); var ymax = passo * Math.ceil(topo / passo);
     var X = function (i) { return ml + pw * i / N; }, Y = function (v) { return mt + ph * (1 - v / ymax); };
     var f = function (v) { return compacto(v, moeda); }, fs = function (v) { return compacto(v, moeda, true); };
     var g = '', i, t;
@@ -1119,14 +1120,14 @@
     GRAF[id] = { S: S, W: W, ml: ml, mr: mr, mt: mt, pw: pw, ph: ph, ymax: ymax, moeda: moeda, X: X, Y: Y };
     var situ = '';
     if (k > 0) {
-      var dif = S.real[k] - S.ideal[k];
+      var dif = S.real[k] - Math.round(S.ideal[k]);
       situ = dif >= 0 ? 'Adiantado em <b>' + esc(fs(dif)) + '</b> sobre o ideal de hoje' : 'Faltam <b>' + esc(fs(-dif)) + '</b> para o ideal de hoje';
     }
     var tab = '<thead><tr><th>Dia útil</th><th>Real</th><th>Ideal</th><th>Diferença</th></tr></thead><tbody>';
     for (i = 1; i <= N; i++) {
-      var temReal = i <= k, d = temReal ? S.real[i] - S.ideal[i] : null;
-      var fmV = function (v) { return moeda ? usd(v) : nf1.format(v); };
-      tab += '<tr><th>' + esc(dm(S.datas[i])) + '</th><td>' + (temReal ? esc(moeda ? usd(S.real[i]) : int(S.real[i])) : '') + '</td><td>' + esc(moeda ? usd(S.ideal[i]) : nf1.format(S.ideal[i])) + '</td>' +
+      var temReal = i <= k, idl = Math.round(S.ideal[i]), d = temReal ? S.real[i] - idl : null;
+      var fmV = function (v) { return moeda ? usd0(v) : int(v); };
+      tab += '<tr><th>' + esc(dm(S.datas[i])) + '</th><td>' + (temReal ? esc(fmV(S.real[i])) : '') + '</td><td>' + esc(fmV(idl)) + '</td>' +
         '<td class="' + (d == null ? '' : (d >= 0 ? 'dif-pos' : 'dif-neg')) + '">' + (d == null ? '' : (d >= 0 ? '+' : '-') + esc(fmV(Math.abs(d)))) + '</td></tr>';
     }
     tab += '</tbody>';
@@ -1150,14 +1151,14 @@
       function move(ev) {
         var box = svg.getBoundingClientRect(), cx = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - box.left) / box.width * G.W;
         var i = Math.round((cx - G.ml) / G.pw * G.S.N); i = Math.max(1, Math.min(G.S.N, i));
-        var S = G.S, x = G.X(i), fm = function (v) { return G.moeda ? usd(v) : nf1.format(v); };
+        var S = G.S, x = G.X(i), fm = function (v) { return G.moeda ? usd0(Math.round(v)) : int(Math.round(v)); };
         mira.setAttribute('x1', x); mira.setAttribute('x2', x); mira.setAttribute('visibility', 'visible');
         pi.setAttribute('cx', x); pi.setAttribute('cy', G.Y(S.ideal[i])); pi.setAttribute('visibility', 'visible');
         var h = '<b>Dia útil ' + i + ' · ' + esc(dm(S.datas[i])) + '</b>';
         if (i <= S.k) {
           pr.setAttribute('cx', x); pr.setAttribute('cy', G.Y(S.real[i])); pr.setAttribute('visibility', 'visible');
           var d = S.real[i] - S.ideal[i];
-          h += '<div>Real: ' + esc(G.moeda ? usd(S.real[i]) : int(S.real[i])) + '</div><div>Ideal: ' + esc(fm(S.ideal[i])) + '</div><div>' + (d >= 0 ? 'Adiantado ' : 'Atrasado ') + esc(fm(Math.abs(d))) + '</div>';
+          h += '<div>Real: ' + esc(G.moeda ? usd0(S.real[i]) : int(S.real[i])) + '</div><div>Ideal: ' + esc(fm(S.ideal[i])) + '</div><div>' + (d >= 0 ? 'Adiantado ' : 'Atrasado ') + esc(fm(Math.abs(d))) + '</div>';
         } else {
           pr.setAttribute('visibility', 'hidden');
           var pj = S.proj != null ? S.proj * i / S.N : null;
@@ -1180,7 +1181,7 @@
     }).sort(function (a, b) { return b.p - a.p; });
     return '<div class="c-corrida"><h4>' + esc(rot) + '</h4><p class="c-corrida-sub">Barra = quanto da meta já foi feito. Traço = onde deveria estar hoje (' + nf0.format(esp * 100) + '% do mês).</p>' +
       lin.map(function (x) {
-        return '<div class="c-corrida-linha ' + x.est + '"><span class="c-corrida-nome">' + esc(x.nome) + '</span><div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(x.p * 100)) + '%"></div><div class="regua-marco" style="left:' + Math.round(esp * 100) + '%"></div></div><span class="c-corrida-val">' + esc(moeda ? usd(x.v) : int(x.v)) + ' <small>' + nf0.format(x.p * 100) + '%</small></span></div>';
+        return '<div class="c-corrida-linha ' + x.est + '"><span class="c-corrida-nome">' + esc(x.nome) + '</span><div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(x.p * 100)) + '%"></div><div class="regua-marco" style="left:' + Math.round(esp * 100) + '%"></div></div><span class="c-corrida-val">' + esc(moeda ? usd0(x.v) : int(x.v)) + ' <small>' + nf0.format(x.p * 100) + '%</small></span></div>';
       }).join('') + '</div>';
   }
 
