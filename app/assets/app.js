@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-16c';
+  var BUILD = '2026-12-16d';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -16,7 +16,7 @@
     funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial.', ic: 'funil' },
     // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
     closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
-    sdrs:      { rotulo: 'SDRs',               desc: 'Agendamentos feitos por cada SDR e realização das calls, desde que começaram. Sem meta por enquanto.', ic: 'closers' },
+    sdrs:      { rotulo: 'SDRs',               desc: 'Agendamentos feitos por cada SDR e realização das calls, desde que começaram, e as ligações pelo JustCall (só o gestor vê). Sem meta por enquanto.', ic: 'closers' },
     meu:       { rotulo: 'Minha tela',         desc: 'Suas metas do mês, o seu ritmo e o que falta para bater.', ic: 'alvo', papeis: ['closer'] },
     meu_sdr:   { rotulo: 'Minha tela',         desc: 'Os agendamentos que você fez e a realização das suas calls.', ic: 'alvo', papeis: ['sdr'] },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
@@ -1223,6 +1223,50 @@
     h += '<h3 class="c-sub">Agendamentos por dia</h3><div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Dia do agendamento</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th></tr></thead><tbody>' + linhasD + '</tbody></table></div>';
     return h;
   }
+  // ---------- ligações dos SDRs (doc 37) ----------
+  // Fonte: função sdr_ligacoes_dia() (migration 0023), que lê justcall_ligacoes (n8n copia do JustCall de hora em hora).
+  // Só o GESTOR enxerga (decisão de 16/12). Com conversa = de saída, atendida e com 30 s ou mais de conversa.
+  function carregarLigSdr() {
+    if (papel !== 'gestor') return Promise.resolve([]);
+    return sb.rpc('sdr_ligacoes_dia').then(function (r) { if (r.error) throw r.error; return r.data || []; });
+  }
+  function durS(s) {
+    if (s == null || isNaN(s)) return '-';
+    s = Math.round(s); var m = Math.floor(s / 60), ss = s % 60;
+    return m ? m + 'min' + (ss < 10 ? '0' : '') + ss : ss + 's';
+  }
+  function somaLig(rows) {
+    var t = { fe: 0, at: 0, co: 0, cs: 0 };
+    rows.forEach(function (x) { t.fe += x.feitas; t.at += x.atendidas; t.co += x.com_conversa; t.cs += x.conversa_total_s; });
+    t.taxa = t.fe ? t.co / t.fe : null;
+    t.medio = t.co ? t.cs / t.co : null;
+    return t;
+  }
+  function ligPorAg(fe, ag) { return ag ? nf1.format(fe / ag) : '-'; }
+  function ligSync(lrows) {
+    var s = lrows.length && lrows[0].sincronizado_em;
+    if (!s) return '';
+    return new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+  function ligBloco(lrows, agRows, per) {
+    var rp = noPeriodo(lrows, per), t = somaLig(rp), ag = somaSdr(noPeriodo(agRows || [], per)).ag;
+    var h = '<h3 class="c-sub">Ligações pelo JustCall <span class="tag">só o gestor vê</span></h3><div class="kpis">' +
+      kpiSdr('Ligações feitas', int(t.fe), 'de saída, qualquer resultado') +
+      kpiSdr('Com conversa', int(t.co), t.taxa == null ? '30 s ou mais de conversa' : pct(t.taxa) + ' das ligações (30 s ou mais)') +
+      kpiSdr('Tempo médio de conversa', durS(t.medio), 'só ligações com conversa') +
+      kpiSdr('Ligações por agendamento', ligPorAg(t.fe, ag), int(ag) + ' agendamentos no período') + '</div>';
+    var dias = rp.slice().sort(function (a, b) { return a.dia < b.dia ? 1 : -1; });
+    if (!dias.length) return h + '<p class="painel-msg">Nenhuma ligação neste período.</p>';
+    var linhas = dias.map(function (x) {
+      var tx = somaLig([x]);
+      return '<tr><th>' + esc(dm(x.dia)) + '</th><td>' + int(x.feitas) + '</td><td>' + int(x.atendidas) + '</td><td>' + int(x.com_conversa) + '</td><td>' + pct(tx.taxa) + '</td><td>' + esc(durS(tx.medio)) + '</td></tr>';
+    }).join('');
+    return h + '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Dia</th><th>Ligações</th><th>Atendidas</th><th>Com conversa</th><th>% com conversa</th><th>Tempo médio</th></tr></thead><tbody>' + linhas + '</tbody></table></div>';
+  }
+  function notaLig(lrows) {
+    var s = ligSync(lrows);
+    return '<p class="nota">Ligações: vêm do JustCall e são atualizadas de hora em hora' + (s ? ' (última atualização ' + esc(s) + ')' : '') + '. "Atendidas" inclui caixa postal e quem desligou na hora; por isso conta como conversa só a ligação atendida com 30 segundos ou mais. Tempo médio = média da conversa dessas ligações. Ligações por agendamento = ligações feitas ÷ agendamentos do período. Só o gestor enxerga este bloco; SDR sem ligações no JustCall (ex.: Social Selling) não mostra o bloco.</p>';
+  }
   function notaSdr() {
     return '<p class="nota">Agendamento = negócio com o SDR no campo Pré Vendas da Reunião, contado pelo dia em que foi agendado. Realizada = Reunião Realizada = Sim. A diferença entre agendados e realizados + no-show são calls remarcadas, canceladas, sem marcação ou que ainda vão acontecer. Todos os números seguem o período escolhido. Ainda não há meta para SDR.</p>';
   }
@@ -1240,7 +1284,10 @@
   function telaSdrs() {
     painelMsg('Carregando...');
     var per = periodoAtual();
-    carregarSdrs().then(function (rows) {
+    Promise.all([carregarSdrs(), carregarLigSdr()]).then(function (res) {
+      var rows = res[0], lrows = res[1];
+      var lpor = {};
+      lrows.forEach(function (x) { (lpor[x.opcao_id] = lpor[x.opcao_id] || []).push(x); });
       var por = {}, ordem = [];
       rows.forEach(function (x) { if (!por[x.opcao_id]) { por[x.opcao_id] = []; ordem.push(x.opcao_id); } por[x.opcao_id].push(x); });
       var ehIA = function (id) { return por[id][0].tipo === 'ia'; };
@@ -1255,8 +1302,9 @@
       };
       if (!rows.length) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum agendamento de SDR encontrado.</p>'; ligar(); return; }
       if (por[filtroSdr]) {
-        h += '<div class="c-banner"><span>' + icone('info') + '</span><div>' + (ehIA(filtroSdr) ? 'Você está vendo os números da <b>IA SDR</b>. Só o gestor enxerga esta visão.' : 'Você está vendo a tela de <b>' + esc(por[filtroSdr][0].nome) + '</b>, do jeito que o SDR enxerga.') + '</div></div>' + sdrBloco(por[filtroSdr], per) + notaSdr();
-        $('painel').innerHTML = h; ligar(); return;
+        h += '<div class="c-banner"><span>' + icone('info') + '</span><div>' + (ehIA(filtroSdr) ? 'Você está vendo os números da <b>IA SDR</b>. Só o gestor enxerga esta visão.' : 'Você está vendo a tela de <b>' + esc(por[filtroSdr][0].nome) + '</b>, do jeito que o SDR enxerga' + (lpor[filtroSdr] ? ', mais o bloco de ligações, que só o gestor vê' : '') + '.') + '</div></div>' + sdrBloco(por[filtroSdr], per);
+        if (lpor[filtroSdr] && !ehIA(filtroSdr)) h += ligBloco(lpor[filtroSdr], por[filtroSdr], per) + notaLig(lrows);
+        $('painel').innerHTML = h + notaSdr(); ligar(); return;
       }
       var tot = somaSdr(noPeriodo(rowsH, per));
       h += '<p class="periodo">' + esc(rotuloPeriodo(per)) + '</p><div class="kpis">' +
@@ -1272,8 +1320,18 @@
         ias.map(function (id) { var r = por[id]; return linha(r, somaSdr(noPeriodo(r, per)), 'c-ia', esc(r[0].nome) + ' <small>(comparação, fora do total)</small>'); }).join('');
       h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>SDR</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th><th>Taxa de realização</th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
       h += '<p class="nota">A linha da IA SDR é só para comparação e só o gestor enxerga.</p>';
-      h += humanos.map(function (id) { return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(por[id][0].nome) + '</h2></header>' + sdrBloco(por[id], per) + '</section>'; }).join('');
-      $('painel').innerHTML = h + notaSdr();
+      var comLig = humanos.filter(function (id) { return lpor[id]; });
+      if (comLig.length) {
+        var tl = somaLig(noPeriodo(lrows, per));
+        var corpoL = comLig.map(function (id) {
+          var t = somaLig(noPeriodo(lpor[id], per)), ag = somaSdr(noPeriodo(por[id], per)).ag;
+          return '<tr><th>' + esc(por[id][0].nome) + '</th><td>' + int(t.fe) + '</td><td>' + int(t.co) + '</td><td>' + pct(t.taxa) + '</td><td>' + esc(durS(t.medio)) + '</td><td>' + ligPorAg(t.fe, ag) + '</td></tr>';
+        }).join('');
+        if (comLig.length > 1) corpoL += '<tr class="vg-total"><th>Total do time</th><td>' + int(tl.fe) + '</td><td>' + int(tl.co) + '</td><td>' + pct(tl.taxa) + '</td><td>' + esc(durS(tl.medio)) + '</td><td>' + ligPorAg(tl.fe, tot.ag) + '</td></tr>';
+        h += '<h3 class="c-sub">Ligações pelo JustCall <span class="tag">só o gestor vê</span></h3><div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>SDR</th><th>Ligações</th><th>Com conversa</th><th>% com conversa</th><th>Tempo médio</th><th>Ligações por agendamento</th></tr></thead><tbody>' + corpoL + '</tbody></table></div>';
+      }
+      h += humanos.map(function (id) { return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(por[id][0].nome) + '</h2></header>' + sdrBloco(por[id], per) + (lpor[id] ? ligBloco(lpor[id], por[id], per) : '') + '</section>'; }).join('');
+      $('painel').innerHTML = h + (comLig.length ? notaLig(lrows) : '') + notaSdr();
       ligar();
     }, painelErro);
   }
