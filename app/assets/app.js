@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-16b';
+  var BUILD = '2026-12-16c';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1014,9 +1014,9 @@
 
       h += '<p class="periodo">' + esc(cabecaDias(base)) + '</p>';
       h += '<div class="kpis">' +
-        '<div class="kpi"><div class="kpi-rotulo">Calls realizadas (time)</div><div class="kpi-valor">' + int(tCalls) + '</div><div class="kpi-sub">de ' + int(tMetaCalls) + ' na meta</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Calls realizadas (time)</div><div class="kpi-valor">' + int(tCalls) + '</div><div class="kpi-sub">' + (tMetaCalls ? 'de ' + int(tMetaCalls) + ' na meta' : 'sem meta cadastrada no período') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Conversão do time</div><div class="kpi-valor">' + pct(div(tVendas, tCalls)) + '</div><div class="kpi-sub">' + int(tVendas) + ' venda' + (tVendas === 1 ? '' : 's') + ' em ' + int(tCalls) + ' calls</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Faturamento (time)</div><div class="kpi-valor">' + usd0(tFat) + '</div><div class="kpi-sub">de ' + usd0(tMetaFat) + ' na meta</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Faturamento (time)</div><div class="kpi-valor">' + usd0(tFat) + '</div><div class="kpi-sub">' + (tMetaFat ? 'de ' + usd0(tMetaFat) + ' na meta' : 'sem meta cadastrada no período') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Projeção de faturamento</div><div class="kpi-valor">' + usd0(tProjFat) + '</div><div class="kpi-sub">no ritmo atual de cada closer</div></div></div>';
       h += '<div class="c-graficos">' + graficoRitmo('Faturamento do time, acumulado (US$)', somarDias(diasAll), 'faturamento', tMetaFat, base.dias_uteis, true) +
         graficoRitmo('Calls do time (acumuladas)', somarDias(diasAll), 'calls', tMetaCalls, base.dias_uteis, false) + '</div>' +
@@ -1157,7 +1157,7 @@
         var h = '<b>Dia útil ' + i + ' · ' + esc(dm(S.datas[i])) + '</b>';
         if (i <= S.k) {
           pr.setAttribute('cx', x); pr.setAttribute('cy', G.Y(S.real[i])); pr.setAttribute('visibility', 'visible');
-          var d = S.real[i] - S.ideal[i];
+          var d = S.real[i] - Math.round(S.ideal[i]);
           h += '<div>Real: ' + esc(G.moeda ? usd0(S.real[i]) : int(S.real[i])) + '</div><div>Ideal: ' + esc(fm(S.ideal[i])) + '</div><div>' + (d >= 0 ? 'Adiantado ' : 'Atrasado ') + esc(fm(Math.abs(d))) + '</div>';
         } else {
           pr.setAttribute('visibility', 'hidden');
