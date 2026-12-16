@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-16a';
+  var BUILD = '2026-12-16b';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -839,20 +839,22 @@
     if (p.cheio) return rotuloMes(p.ini.slice(0, 7));
     return p.ini === p.fim ? dmy(p.ini) : dmy(p.ini) + ' a ' + dmy(p.fim);
   }
+  var PER_CURTO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Semana atual', semana_ant: 'Semana passada', mes: 'Mês atual', mes_ant: 'Mês passado', custom: 'Personalizado' };
   function seletorPeriodo() {
     var p = periodoAtual();
-    var h = '<div class="filtros"><label class="seletor">Período <select id="f-per">' + PERIODOS.map(function (o) {
-      return '<option value="' + o[0] + '"' + (periodoSel.tipo === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
-    if (periodoSel.tipo === 'custom') h += '<label class="seletor">De <input type="date" id="f-de" value="' + p.ini + '"></label><label class="seletor">Até <input type="date" id="f-ate" value="' + p.fim + '"></label>';
+    var h = '<div class="filtros per-filtro"><div class="per-botoes" role="group" aria-label="Período">' + PERIODOS.map(function (o) {
+      return '<button type="button" class="per-btn' + (periodoSel.tipo === o[0] ? ' ativo' : '') + '" data-per="' + o[0] + '" aria-pressed="' + (periodoSel.tipo === o[0]) + '"' + (o[0] === 'semana' ? ' title="Segunda a domingo"' : '') + '>' + PER_CURTO[o[0]] + '</button>'; }).join('') + '</div>';
+    if (periodoSel.tipo === 'custom') h += '<div class="per-datas"><label class="seletor">De <input type="date" id="f-de" value="' + p.ini + '"></label><label class="seletor">Até <input type="date" id="f-ate" value="' + p.fim + '"></label></div>';
     return h + '</div>';
   }
   function ligarPeriodo(render) {
     ligarGraficos();
-    var sel = $('f-per');
-    if (sel) sel.addEventListener('change', function () {
-      var p = periodoAtual(); periodoSel.tipo = sel.value;
-      if (sel.value === 'custom') { periodoSel.de = p.ini; periodoSel.ate = p.fim; }
-      render();
+    Array.prototype.forEach.call(document.querySelectorAll('.per-btn'), function (btn) {
+      btn.addEventListener('click', function () {
+        var p = periodoAtual(); periodoSel.tipo = btn.dataset.per;
+        if (periodoSel.tipo === 'custom') { periodoSel.de = p.ini; periodoSel.ate = p.fim; }
+        render();
+      });
     });
     ['f-de', 'f-ate'].forEach(function (id) {
       var el = $(id); if (!el) return;

@@ -789,3 +789,12 @@ tr.rei td strong { color: #8a6a2c; }
 .tabela.c-tab-graf td.dif-pos { color: var(--ok); font-weight: 600; }
 .tabela.c-tab-graf td.dif-neg { color: var(--erro); font-weight: 600; }
 .painel-cabeca { flex-wrap: wrap; }
+
+/* seletor de período em botões */
+.per-filtro { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.per-botoes { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.per-btn { font: inherit; font-size: 13px; padding: 8px 14px; border: 1px solid var(--grey); border-radius: 999px; background: var(--branco); color: var(--texto); cursor: pointer; }
+.per-btn:hover { border-color: var(--whiskey); color: var(--whiskey); }
+.per-btn:focus-visible { outline: 2px solid var(--whiskey); outline-offset: 2px; }
+.per-btn.ativo { background: var(--navy); border-color: var(--navy); color: var(--branco); }
+.per-datas { display: inline-flex; flex-wrap: wrap; gap: 12px; }
