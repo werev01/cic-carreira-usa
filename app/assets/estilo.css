@@ -781,3 +781,11 @@ tr.rei td strong { color: #8a6a2c; }
 .c-corrida-linha.s-ruim .regua-feito { background: var(--erro); }
 .c-corrida-linha .regua-marco { top: -5px; height: 20px; }
 @media (max-width: 560px) { .c-graficos { grid-template-columns: 1fr; } .c-corrida-linha { grid-template-columns: 90px 1fr; } .c-corrida-val { grid-column: 1 / -1; text-align: left; } }
+
+/* tabela dos gráficos de ritmo: 4 colunas alinhadas e diferença em verde/vermelho */
+.tabela.c-tab-graf { table-layout: fixed; width: 100%; max-width: 560px; }
+.tabela.c-tab-graf thead th, .tabela.c-tab-graf tbody td { text-align: right; font-variant-numeric: tabular-nums; }
+.tabela.c-tab-graf thead th:first-child, .tabela.c-tab-graf tbody th { text-align: left; width: 22%; font-weight: 500; }
+.tabela.c-tab-graf td.dif-pos { color: var(--ok); font-weight: 600; }
+.tabela.c-tab-graf td.dif-neg { color: var(--erro); font-weight: 600; }
+.painel-cabeca { flex-wrap: wrap; }

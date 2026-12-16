@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-15g';
+  var BUILD = '2026-12-16a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -810,29 +810,57 @@
   // ---------- telas dos closers (doc 34) ----------
   // Fonte única: função closer_mes(p_mes) no banco (migration 0017). Gestor recebe todas as linhas (mais "Sem closer");
   // closer recebe só a própria. Realizadas = Reunião Realizada Sim; vendas e faturamento = negócios ganhos no mês.
-  var MES_MIN_CLOSERS = '2026-12';
   var filtroSdr = '';      // gestor: '' = time todo; senão opcao_id do SDR
   var filtroCloser = '';   // gestor: '' = time todo; senão opcao_id do closer (visão como o closer enxerga)
   var N = function (v) { return v == null ? null : +v; };
   function brl(v) { return v == null || isNaN(v) ? '-' : 'R$ ' + nf2.format(v); }
-  function mesCloser() { return filtro.mes && filtro.mes >= MES_MIN_CLOSERS ? filtro.mes : (hojeLocal().slice(0, 7) < MES_MIN_CLOSERS ? MES_MIN_CLOSERS : hojeLocal().slice(0, 7)); }
-  function opcoesMesCloser() {
-    var hoje = hojeLocal().slice(0, 7), p = MES_MIN_CLOSERS.split('-'), y = +p[0], m = +p[1], out = [];
-    while ((y + '-' + String(m).padStart(2, '0')) <= hoje) { out.push(y + '-' + String(m).padStart(2, '0')); m++; if (m > 12) { m = 1; y++; } }
-    if (!out.length) out.push(MES_MIN_CLOSERS);
-    return out.reverse();
+  // ---------- filtro de período (hoje, ontem, semana, mês, personalizado) ----------
+  // Vale para as telas dos closers e dos SDRs. Semana = segunda a domingo. Meta de calls e faturamento é proporcional
+  // aos dias úteis do período (cálculo no banco, migration 0021).
+  var PERIODOS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['semana', 'Semana atual (seg a dom)'], ['semana_ant', 'Semana passada'],
+                  ['mes', 'Mês atual'], ['mes_ant', 'Mês passado'], ['custom', 'Período personalizado']];
+  var periodoSel = { tipo: 'mes', de: '', ate: '' };
+  function somaDia(s, n) { var d = dataDe(s); d.setDate(d.getDate() + n); return iso(d); }
+  function fimDoMes(s) { var d = dataDe(s.slice(0, 7) + '-01'); d.setMonth(d.getMonth() + 1); d.setDate(0); return iso(d); }
+  function periodoAtual() {
+    var hoje = hojeLocal(), t = periodoSel.tipo, ini, fim, off = (dataDe(hoje).getDay() + 6) % 7;
+    if (t === 'hoje') { ini = fim = hoje; }
+    else if (t === 'ontem') { ini = fim = somaDia(hoje, -1); }
+    else if (t === 'semana') { ini = somaDia(hoje, -off); fim = somaDia(ini, 6); }
+    else if (t === 'semana_ant') { ini = somaDia(hoje, -off - 7); fim = somaDia(ini, 6); }
+    else if (t === 'mes_ant') { fim = somaDia(hoje.slice(0, 7) + '-01', -1); ini = fim.slice(0, 7) + '-01'; }
+    else if (t === 'custom') {
+      ini = periodoSel.de || (hoje.slice(0, 7) + '-01'); fim = periodoSel.ate || fimDoMes(hoje);
+      if (fim < ini) { var x = ini; ini = fim; fim = x; }
+    } else { ini = hoje.slice(0, 7) + '-01'; fim = fimDoMes(hoje); }
+    return { ini: ini, fim: fim, tipo: t, cheio: ini.slice(8) === '01' && fim === fimDoMes(ini) };
   }
-  function seletorMesCloser(mes) {
-    return '<div class="filtros"><label class="seletor">Mês <select id="f-mes-c">' + opcoesMesCloser().map(function (m) {
-      return '<option value="' + m + '"' + (mes === m ? ' selected' : '') + '>' + rotuloMes(m) + '</option>'; }).join('') + '</select></label></div>';
+  function rotuloPeriodo(p) {
+    if (p.cheio) return rotuloMes(p.ini.slice(0, 7));
+    return p.ini === p.fim ? dmy(p.ini) : dmy(p.ini) + ' a ' + dmy(p.fim);
   }
-  function ligarMesCloser(render) {
+  function seletorPeriodo() {
+    var p = periodoAtual();
+    var h = '<div class="filtros"><label class="seletor">Período <select id="f-per">' + PERIODOS.map(function (o) {
+      return '<option value="' + o[0] + '"' + (periodoSel.tipo === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
+    if (periodoSel.tipo === 'custom') h += '<label class="seletor">De <input type="date" id="f-de" value="' + p.ini + '"></label><label class="seletor">Até <input type="date" id="f-ate" value="' + p.fim + '"></label>';
+    return h + '</div>';
+  }
+  function ligarPeriodo(render) {
     ligarGraficos();
-    var el = $('f-mes-c');
-    if (el) el.addEventListener('change', function () { filtro.mes = el.value; render(); });
+    var sel = $('f-per');
+    if (sel) sel.addEventListener('change', function () {
+      var p = periodoAtual(); periodoSel.tipo = sel.value;
+      if (sel.value === 'custom') { periodoSel.de = p.ini; periodoSel.ate = p.fim; }
+      render();
+    });
+    ['f-de', 'f-ate'].forEach(function (id) {
+      var el = $(id); if (!el) return;
+      el.addEventListener('change', function () { if (!el.value) return; if (id === 'f-de') periodoSel.de = el.value; else periodoSel.ate = el.value; render(); });
+    });
   }
-  function carregarClosers(mes) {
-    return sb.rpc('closer_mes', { p_mes: mes + '-01' }).then(function (r) {
+  function carregarClosers(p) {
+    return sb.rpc('closer_periodo', { p_ini: p.ini, p_fim: p.fim }).then(function (r) {
       if (r.error) throw r.error;
       return r.data || [];
     });
@@ -841,7 +869,7 @@
 
   // As 4 metas do closer, com estado (s-bom, s-ok, s-ruim) e as contas de ritmo
   function metasDoCloser(r) {
-    var fim = r.dias_restantes === 0;                       // mês encerrado: vale o resultado, não a projeção
+    var fim = r.dias_restantes === 0;                       // período encerrado: vale o resultado, não a projeção
     var esperado = r.dias_uteis ? r.dias_decorridos / r.dias_uteis : null;   // fatia do mês que já passou
     function estado(atual, meta, proj) {
       if (meta == null || atual == null) return '';
@@ -866,7 +894,7 @@
       (m.cumul && m.esperado != null && !fim ? '<div class="regua-marco" style="left:' + Math.round(m.esperado * 100) + '%" title="Onde deveria estar hoje"></div>' : '') + '</div>';
     var l = [];
     if (m.meta == null) {
-      l.push('Sem meta definida para este mês.');
+      l.push('Sem meta definida para este período.');
     } else if (m.cumul) {
       var falta = Math.max(m.meta - (m.atual || 0), 0);
       if (falta <= 0) l.push('<b>Meta batida.</b>');
@@ -874,10 +902,10 @@
         l.push('Faltam <b>' + esc(m.fmt(falta)) + '</b>');
         if (!fim && m.proj != null) l.push('No ritmo atual você termina em <b>' + esc(m.fmt(m.proj)) + '</b> (' + nf0.format(100 * m.proj / m.meta) + '% da meta)');
         if (!fim && m.precisa != null) l.push('Precisa de <b>' + esc(m.k === 'fat' ? usd(m.precisa) : nf1.format(m.precisa)) + '</b> ' + esc(m.un) + ' por dia útil daqui para frente');
-        if (fim) l.push('Mês encerrado.');
+        if (fim) l.push('Período encerrado.');
       }
     } else if (m.k === 'conv') {
-      if (m.atual == null) l.push('Ainda sem call realizada no mês.');
+      if (m.atual == null) l.push('Ainda sem call realizada no período.');
       else {
         var dif = (m.atual - m.meta) * 100;
         l.push(dif >= 0 ? 'Acima da meta em <b>' + nf1.format(dif) + ' p.p.</b>' : 'Abaixo da meta em <b>' + nf1.format(-dif) + ' p.p.</b>');
@@ -885,7 +913,7 @@
         if (vend < precisaV) l.push('Com as calls já realizadas, faltam <b>' + (precisaV - vend) + '</b> venda' + (precisaV - vend > 1 ? 's' : '') + ' para chegar na meta');
       }
     } else if (m.k === 'ticket') {
-      if (m.atual == null) l.push('Ainda sem venda no mês.');
+      if (m.atual == null) l.push('Ainda sem venda no período.');
       else l.push(m.atual >= m.meta ? 'Acima do mínimo em <b>' + esc(usd(m.atual - m.meta)) + '</b>' : 'Abaixo do mínimo em <b>' + esc(usd(m.meta - m.atual)) + '</b>');
     }
     return h + '<ul class="c-linhas">' + l.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>';
@@ -893,8 +921,8 @@
   function resumoRitmo(r, ms) {
     var atrasadas = ms.filter(function (m) { return m.estado === 's-ruim' || m.estado === 's-ok'; });
     var fim = r.dias_restantes === 0;
-    if (!atrasadas.length) return '<div class="c-banner bom"><span>' + icone('alvo') + '</span><div><b>' + (fim ? 'Metas do mês batidas.' : 'No ritmo para bater as metas do mês.') + '</b></div></div>';
-    return '<div class="c-banner"><span>' + icone('alvo') + '</span><div><b>' + (fim ? 'Mês encerrado com ' : 'Atenção: ') + atrasadas.length + ' de ' + ms.length + ' metas ' + (fim ? 'abaixo do esperado' : 'abaixo do ritmo') + '.</b> ' +
+    if (!atrasadas.length) return '<div class="c-banner bom"><span>' + icone('alvo') + '</span><div><b>' + (fim ? 'Metas do período batidas.' : 'No ritmo para bater as metas do período.') + '</b></div></div>';
+    return '<div class="c-banner"><span>' + icone('alvo') + '</span><div><b>' + (fim ? 'Período encerrado com ' : 'Atenção: ') + atrasadas.length + ' de ' + ms.length + ' metas ' + (fim ? 'abaixo do esperado' : 'abaixo do ritmo') + '.</b> ' +
       atrasadas.map(function (m) { return esc(m.rot.split(' (')[0]); }).join(', ') + '.</div></div>';
   }
   // Remuneração: só vem preenchida do banco para o gestor, ou para o closer quando mostrar_remuneracao_closer = true
@@ -914,21 +942,24 @@
       '<p class="nota">Estimativa, não é o valor final a pagar. Comissão sobre o cash collected, convertida pelo câmbio de referência do CIC. Abaixo do piso do primeiro degrau mantém a taxa de 0,5% e fica sinalizado (regra ainda em definição).</p>';
   }
   function notaMetodo() {
-    return '<p class="nota">Calls realizadas = reuniões que o closer marcou como "Realizada = Sim" no Pipedrive (reunião passada sem marcação não entra). Vendas e faturamento = negócios ganhos no mês, pelo closer do campo Vendedor da Reunião. Ritmo = dias úteis do mês (sem fim de semana e feriados).</p>';
+    var extra = periodoAtual().cheio ? '' : ' Com um período diferente do mês inteiro, a meta de calls e de faturamento é proporcional aos dias úteis do período (meta do mês ÷ dias úteis do mês × dias úteis do período); conversão e ticket médio mantêm a meta do mês. A remuneração só aparece quando o período é um mês inteiro.';
+    return '<p class="nota">Calls realizadas = reuniões que o closer marcou como "Realizada = Sim" no Pipedrive (reunião passada sem marcação não entra). Vendas e faturamento = negócios ganhos no período, pelo closer do campo Vendedor da Reunião. Ritmo = dias úteis (sem fim de semana e feriados).' + extra + '</p>';
   }
   function cabecaDias(r) {
-    return rotuloMes(String(r.mes).slice(0, 7)) + ' · dia útil ' + Math.min(r.dias_decorridos, r.dias_uteis) + ' de ' + r.dias_uteis + (r.dias_restantes ? ' · ' + r.dias_restantes + ' restante' + (r.dias_restantes > 1 ? 's' : '') : ' · mês encerrado');
+    var rot = rotuloPeriodo(periodoAtual());
+    if (!r.dias_uteis) return rot + ' · sem dias úteis no período';
+    return rot + ' · dia útil ' + Math.min(r.dias_decorridos, r.dias_uteis) + ' de ' + r.dias_uteis + (r.dias_restantes ? ' · ' + r.dias_restantes + ' restante' + (r.dias_restantes > 1 ? 's' : '') : ' · período encerrado');
   }
 
   // Tela do closer
   function telaMinha() {
     painelMsg('Carregando...');
-    var mes = mesCloser();
-    Promise.all([carregarClosers(mes), carregarDias(mes)]).then(function (rr) {
+    var per = periodoAtual();
+    Promise.all([carregarClosers(per), carregarDias(per)]).then(function (rr) {
       var rows = rr[0], dias = rr[1];
       var r = rows.filter(function (x) { return x.opcao_id != null; })[0];
-      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + '</div>';
-      if (!r) { $('painel').innerHTML = h + '<p class="painel-msg">Sem dados seus neste mês.</p>'; ligarMesCloser(telaMinha); return; }
+      var h = '<div class="painel-cabeca">' + seletorPeriodo() + '</div>';
+      if (!r) { $('painel').innerHTML = h + '<p class="painel-msg">Sem dados seus neste período.</p>'; ligarPeriodo(telaMinha); return; }
       var ms = metasDoCloser(r);
       $('tela-titulo').textContent = r.nome;
       h += '<p class="periodo">' + esc(cabecaDias(r)) + '</p>' + resumoRitmo(r, ms) +
@@ -937,24 +968,24 @@
       if (rem) h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Sua remuneração no mês</h2><p>Degrau definido pelo faturamento do mês.</p></header>' + rem + '</section>';
       h += '<p class="nota">O traço marrom na barra mostra onde você deveria estar hoje para fechar o mês na meta.</p>' + notaMetodo();
       $('painel').innerHTML = h;
-      ligarMesCloser(telaMinha);
+      ligarPeriodo(telaMinha);
     }, painelErro);
   }
 
   // Tela do gestor: os closers lado a lado
   function telaClosers() {
     painelMsg('Carregando...');
-    var mes = mesCloser();
-    Promise.all([carregarClosers(mes), carregarDias(mes)]).then(function (rr) {
+    var per = periodoAtual();
+    Promise.all([carregarClosers(per), carregarDias(per)]).then(function (rr) {
       var rows = rr[0], diasAll = rr[1];
       var diasDe = function (id) { return diasAll.filter(function (d) { return d.opcao_id === id; }); };
       var closers = rows.filter(function (x) { return x.opcao_id != null; });
       var semDono = rows.filter(function (x) { return x.opcao_id == null; })[0];
       var seletorCl = '<div class="filtros"><label class="seletor">Closer <select id="f-closer"><option value="">Time todo</option>' + closers.map(function (x) {
         return '<option value="' + x.opcao_id + '"' + (String(x.opcao_id) === filtroCloser ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select></label></div>';
-      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + seletorCl + '</div>';
+      var h = '<div class="painel-cabeca">' + seletorPeriodo() + seletorCl + '</div>';
       var ligarTudo = function () {
-        ligarMesCloser(telaClosers);
+        ligarPeriodo(telaClosers);
         var fc = $('f-closer');
         if (fc) fc.addEventListener('change', function () { filtroCloser = fc.value; telaClosers(); });
       };
@@ -1007,8 +1038,8 @@
       h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead>' + cab + '</thead><tbody>' + corpo + '</tbody></table></div>';
 
       if (semDono && (N(semDono.vendas) || N(semDono.realizadas))) {
-        h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(N(semDono.vendas)) + ' venda' + (N(semDono.vendas) === 1 ? '' : 's') + ' (' + usd(N(semDono.faturamento)) + ') sem closer válido no mês.</b> ' +
-          'O campo Vendedor da Reunião está vazio ou com alguém que não é closer ativo, então essas vendas não entram na tela de nenhum closer. Total do mês com elas: ' + usd(tFat + (N(semDono.faturamento) || 0)) + '. Corrigir no Pipedrive.</div></div>';
+        h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(N(semDono.vendas)) + ' venda' + (N(semDono.vendas) === 1 ? '' : 's') + ' (' + usd(N(semDono.faturamento)) + ') sem closer válido no período.</b> ' +
+          'O campo Vendedor da Reunião está vazio ou com alguém que não é closer ativo, então essas vendas não entram na tela de nenhum closer. Total do período com elas: ' + usd(tFat + (N(semDono.faturamento) || 0)) + '. Corrigir no Pipedrive.</div></div>';
       }
 
       // as telas individuais, uma por closer (é o que cada um vê)
@@ -1027,8 +1058,8 @@
   // Fonte: função closer_dia() (migration 0020): uma linha por closer e por dia do mês.
   // Ideal = reta do zero até a meta nos dias úteis. Real = acumulado até hoje. Projeção = ritmo atual até o fim do mês.
   var GRAF = {}, grafN = 0;
-  function carregarDias(mes) {
-    return sb.rpc('closer_dia', { p_mes: mes + '-01' }).then(function (r) { if (r.error) throw r.error; return r.data || []; });
+  function carregarDias(p) {
+    return sb.rpc('closer_dia', { p_ini: p.ini, p_fim: p.fim }).then(function (r) { if (r.error) throw r.error; return r.data || []; });
   }
   function passoBonito(x) {
     var p = Math.pow(10, Math.floor(Math.log(x) / Math.LN10)), f = x / p;
@@ -1061,7 +1092,7 @@
     return { N: N, k: k, real: real, ideal: ideal, proj: proj, meta: meta, datas: [''].concat(uteis) };
   }
   function graficoRitmo(titulo, diasRows, campo, meta, nUteis, moeda) {
-    if (meta == null || !nUteis) return '';
+    if (meta == null || !nUteis || nUteis < 3) return '';
     var S = serieRitmo(diasRows, campo, meta, nUteis), N = S.N, k = S.k;
     var W = 560, H = 250, ml = 44, mr = 96, mt = 16, mb = 30, pw = W - ml - mr, ph = H - mt - mb;
     var topo = Math.max(meta, S.proj || 0, S.real[k] || 0) * 1.04, passo = passoBonito(topo / 4), ymax = passo * Math.ceil(topo / passo);
@@ -1069,7 +1100,8 @@
     var f = function (v) { return compacto(v, moeda); }, fs = function (v) { return compacto(v, moeda, true); };
     var g = '', i, t;
     for (t = 0; t <= ymax + 1e-9; t += passo) g += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '" class="g-grade"/><text x="' + (ml - 6) + '" y="' + (Y(t) + 4).toFixed(1) + '" text-anchor="end" class="g-eixo">' + esc(f(t)) + '</text>';
-    for (i = 1; i <= N; i++) if (i === 1 || i % 5 === 0 || i === N) g += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="g-eixo">' + esc(dm(S.datas[i])) + '</text>';
+    var passoX = N <= 10 ? 1 : (N <= 25 ? 5 : Math.ceil(N / 6));
+    for (i = 1; i <= N; i++) if (i === 1 || i === N || (i % passoX === 0 && N - i >= passoX / 2)) g += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="g-eixo">' + esc(dm(S.datas[i])) + '</text>';
     var pts = function (arr, n) { var o = []; for (var j = 0; j <= n; j++) o.push(X(j).toFixed(1) + ',' + Y(arr[j]).toFixed(1)); return o.join(' '); };
     g += '<polyline points="' + X(0).toFixed(1) + ',' + Y(0).toFixed(1) + ' ' + X(N).toFixed(1) + ',' + Y(meta).toFixed(1) + '" class="g-ideal"/>';
     if (S.proj != null) g += '<polyline points="' + X(k).toFixed(1) + ',' + Y(S.real[k]).toFixed(1) + ' ' + X(N).toFixed(1) + ',' + Y(S.proj).toFixed(1) + '" class="g-proj"/>';
@@ -1088,12 +1120,18 @@
       var dif = S.real[k] - S.ideal[k];
       situ = dif >= 0 ? 'Adiantado em <b>' + esc(fs(dif)) + '</b> sobre o ideal de hoje' : 'Faltam <b>' + esc(fs(-dif)) + '</b> para o ideal de hoje';
     }
-    var tab = '<tr><th>Dia útil</th><th>Real</th><th>Ideal</th></tr>';
-    for (i = 1; i <= N; i++) tab += '<tr><td>' + esc(dm(S.datas[i])) + '</td><td>' + (i <= k ? esc(moeda ? usd(S.real[i]) : int(S.real[i])) : '') + '</td><td>' + esc(moeda ? usd(S.ideal[i]) : nf1.format(S.ideal[i])) + '</td></tr>';
+    var tab = '<thead><tr><th>Dia útil</th><th>Real</th><th>Ideal</th><th>Diferença</th></tr></thead><tbody>';
+    for (i = 1; i <= N; i++) {
+      var temReal = i <= k, d = temReal ? S.real[i] - S.ideal[i] : null;
+      var fmV = function (v) { return moeda ? usd(v) : nf1.format(v); };
+      tab += '<tr><th>' + esc(dm(S.datas[i])) + '</th><td>' + (temReal ? esc(moeda ? usd(S.real[i]) : int(S.real[i])) : '') + '</td><td>' + esc(moeda ? usd(S.ideal[i]) : nf1.format(S.ideal[i])) + '</td>' +
+        '<td class="' + (d == null ? '' : (d >= 0 ? 'dif-pos' : 'dif-neg')) + '">' + (d == null ? '' : (d >= 0 ? '+' : '-') + esc(fmV(Math.abs(d)))) + '</td></tr>';
+    }
+    tab += '</tbody>';
     return '<div class="c-graf" data-g="' + id + '"><div class="c-graf-topo"><h4>' + esc(titulo) + '</h4><span class="c-graf-sit">' + situ + '</span></div>' +
       '<div class="c-graf-leg"><span><i class="l-real"></i>Real</span><span><i class="l-ideal"></i>Ideal (reta até a meta)</span><span><i class="l-proj"></i>Se mantiver o ritmo</span></div>' +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(titulo) + ': real, ideal e projeção por dia útil">' + g + '<rect class="g-alvo" x="' + ml + '" y="' + mt + '" width="' + pw + '" height="' + ph + '" fill="transparent"/></svg>' +
-      '<div class="c-tip" hidden></div><details class="c-graf-tab"><summary>Ver em tabela</summary><table class="tabela c-tabela">' + tab + '</table></details></div>';
+      '<div class="c-tip" hidden></div><details class="c-graf-tab"><summary>Ver em tabela</summary><table class="tabela c-tabela c-tab-graf">' + tab + '</table></details></div>';
   }
   function graficosHtml(r, diasRows) {
     if (!diasRows || !diasRows.length) return '';
@@ -1166,45 +1204,39 @@
   function kpiSdr(rot, val, sub) {
     return '<div class="kpi"><div class="kpi-rotulo">' + esc(rot) + '</div><div class="kpi-valor">' + val + '</div>' + (sub ? '<div class="kpi-sub">' + esc(sub) + '</div>' : '') + '</div>';
   }
-  function sdrBloco(rows, mes) {
-    var tot = somaSdr(rows), doMes = somaSdr(rows.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
-    var h = '<p class="periodo">' + esc(desdeSdr(rows)) + '</p><div class="kpis">' +
-      kpiSdr('Agendamentos (total)', int(tot.ag), 'desde o início') +
-      kpiSdr('Agendamentos em ' + rotuloMes(mes), int(doMes.ag), doMes.fu ? int(doMes.fu) + ' ainda por acontecer' : '') +
-      kpiSdr('Calls realizadas', int(tot.re), 'marcadas como Realizada = Sim') +
-      kpiSdr('No-show', int(tot.ns), '') +
-      kpiSdr('Taxa de realização', tot.taxa == null ? '-' : pct(tot.taxa), 'realizadas ÷ calls que já deveriam ter ocorrido') + '</div>';
-    var meses = {};
-    rows.forEach(function (x) { var k = x.dia.slice(0, 7); (meses[k] = meses[k] || []).push(x); });
-    var linhasM = Object.keys(meses).sort().reverse().map(function (k) {
-      var t = somaSdr(meses[k]);
-      return '<tr><th>' + esc(rotuloMes(k)) + '</th><td>' + int(t.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td><td>' + (t.taxa == null ? '-' : pct(t.taxa)) + '</td></tr>';
-    }).join('');
-    h += '<h3 class="c-sub">Por mês</h3><div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Mês</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th><th>Taxa de realização</th></tr></thead><tbody>' + linhasM + '</tbody></table></div>';
-    var dias = rows.slice().sort(function (a, b) { return a.dia < b.dia ? 1 : -1; }).slice(0, 15);
+  function noPeriodo(rows, per) { return rows.filter(function (x) { var d = String(x.dia).slice(0, 10); return d >= per.ini && d <= per.fim; }); }
+  function sdrBloco(rows, per) {
+    var rp = noPeriodo(rows, per), t = somaSdr(rp);
+    var h = '<p class="periodo">' + esc(rotuloPeriodo(per)) + ' · ' + esc(desdeSdr(rows)) + '</p><div class="kpis">' +
+      kpiSdr('Agendamentos', int(t.ag), t.fu ? int(t.fu) + ' ainda por acontecer' : 'no período') +
+      kpiSdr('Calls realizadas', int(t.re), 'marcadas como Realizada = Sim') +
+      kpiSdr('No-show', int(t.ns), '') +
+      kpiSdr('Taxa de realização', t.taxa == null ? '-' : pct(t.taxa), 'realizadas ÷ calls que já deveriam ter ocorrido') + '</div>';
+    var dias = rp.slice().sort(function (a, b) { return a.dia < b.dia ? 1 : -1; });
+    if (!dias.length) return h + '<p class="painel-msg">Nenhum agendamento neste período.</p>';
     var linhasD = dias.map(function (x) {
       return '<tr><th>' + esc(dm(x.dia)) + '</th><td>' + int(x.agendamentos) + '</td><td>' + int(x.realizadas) + '</td><td>' + int(x.noshow) + '</td><td>' + int(x.a_realizar) + '</td></tr>';
     }).join('');
-    h += '<h3 class="c-sub">Últimos dias com agendamento</h3><div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Dia do agendamento</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th></tr></thead><tbody>' + linhasD + '</tbody></table></div>';
+    h += '<h3 class="c-sub">Agendamentos por dia</h3><div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Dia do agendamento</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th></tr></thead><tbody>' + linhasD + '</tbody></table></div>';
     return h;
   }
   function notaSdr() {
-    return '<p class="nota">Agendamento = negócio com o SDR no campo Pré Vendas da Reunião, contado pelo dia em que foi agendado. Realizada = Reunião Realizada = Sim. A diferença entre agendados e realizados + no-show são calls remarcadas, canceladas, sem marcação ou que ainda vão acontecer. Ainda não há meta para SDR.</p>';
+    return '<p class="nota">Agendamento = negócio com o SDR no campo Pré Vendas da Reunião, contado pelo dia em que foi agendado. Realizada = Reunião Realizada = Sim. A diferença entre agendados e realizados + no-show são calls remarcadas, canceladas, sem marcação ou que ainda vão acontecer. Todos os números seguem o período escolhido. Ainda não há meta para SDR.</p>';
   }
   function telaMinhaSdr() {
     painelMsg('Carregando...');
-    var mes = mesCloser();
+    var per = periodoAtual();
     carregarSdrs().then(function (rows) {
-      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + '</div>';
-      if (!rows.length) { $('painel').innerHTML = h + '<p class="painel-msg">Sem agendamentos seus ainda.</p>'; ligarMesCloser(telaMinhaSdr); return; }
+      var h = '<div class="painel-cabeca">' + seletorPeriodo() + '</div>';
+      if (!rows.length) { $('painel').innerHTML = h + '<p class="painel-msg">Sem agendamentos seus ainda.</p>'; ligarPeriodo(telaMinhaSdr); return; }
       $('tela-titulo').textContent = rows[0].nome;
-      $('painel').innerHTML = h + sdrBloco(rows, mes) + notaSdr();
-      ligarMesCloser(telaMinhaSdr);
+      $('painel').innerHTML = h + sdrBloco(rows, per) + notaSdr();
+      ligarPeriodo(telaMinhaSdr);
     }, painelErro);
   }
   function telaSdrs() {
     painelMsg('Carregando...');
-    var mes = mesCloser();
+    var per = periodoAtual();
     carregarSdrs().then(function (rows) {
       var por = {}, ordem = [];
       rows.forEach(function (x) { if (!por[x.opcao_id]) { por[x.opcao_id] = []; ordem.push(x.opcao_id); } por[x.opcao_id].push(x); });
@@ -1213,33 +1245,31 @@
       var rowsH = rows.filter(function (x) { return x.tipo !== 'ia'; });   // o total do time não inclui a IA
       var sel = '<div class="filtros"><label class="seletor">SDR <select id="f-sdr"><option value="">Time todo</option>' + ordem.map(function (id) {
         return '<option value="' + id + '"' + (String(id) === filtroSdr ? ' selected' : '') + '>' + esc(por[id][0].nome) + '</option>'; }).join('') + '</select></label></div>';
-      var h = '<div class="painel-cabeca">' + seletorMesCloser(mes) + sel + '</div>';
+      var h = '<div class="painel-cabeca">' + seletorPeriodo() + sel + '</div>';
       var ligar = function () {
-        ligarMesCloser(telaSdrs);
+        ligarPeriodo(telaSdrs);
         var f = $('f-sdr'); if (f) f.addEventListener('change', function () { filtroSdr = f.value; telaSdrs(); });
       };
       if (!rows.length) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum agendamento de SDR encontrado.</p>'; ligar(); return; }
       if (por[filtroSdr]) {
-        h += '<div class="c-banner"><span>' + icone('info') + '</span><div>' + (ehIA(filtroSdr) ? 'Você está vendo os números da <b>IA SDR</b>. Só o gestor enxerga esta visão.' : 'Você está vendo a tela de <b>' + esc(por[filtroSdr][0].nome) + '</b>, do jeito que o SDR enxerga.') + '</div></div>' + sdrBloco(por[filtroSdr], mes) + notaSdr();
+        h += '<div class="c-banner"><span>' + icone('info') + '</span><div>' + (ehIA(filtroSdr) ? 'Você está vendo os números da <b>IA SDR</b>. Só o gestor enxerga esta visão.' : 'Você está vendo a tela de <b>' + esc(por[filtroSdr][0].nome) + '</b>, do jeito que o SDR enxerga.') + '</div></div>' + sdrBloco(por[filtroSdr], per) + notaSdr();
         $('painel').innerHTML = h; ligar(); return;
       }
-      var tot = somaSdr(rowsH), totMes = somaSdr(rowsH.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
-      h += '<div class="kpis">' +
-        kpiSdr('Agendamentos do time (total)', int(tot.ag), 'desde o início') +
-        kpiSdr('Agendamentos em ' + rotuloMes(mes), int(totMes.ag), '') +
+      var tot = somaSdr(noPeriodo(rowsH, per));
+      h += '<p class="periodo">' + esc(rotuloPeriodo(per)) + '</p><div class="kpis">' +
+        kpiSdr('Agendamentos do time', int(tot.ag), tot.fu ? int(tot.fu) + ' ainda por acontecer' : 'no período') +
         kpiSdr('Calls realizadas', int(tot.re), '') +
+        kpiSdr('No-show', int(tot.ns), '') +
         kpiSdr('Taxa de realização', tot.taxa == null ? '-' : pct(tot.taxa), 'realizadas ÷ calls que já deveriam ter ocorrido') + '</div>';
-      var corpo = humanos.map(function (id) {
-        var r = por[id], t = somaSdr(r), m = somaSdr(r.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
-        return '<tr><th>' + esc(r[0].nome) + '</th><td>' + esc(r[0].entrou_em ? dmy(r[0].entrou_em) : dmy(r.reduce(function (a, x) { return x.dia < a ? x.dia : a; }, r[0].dia)) + '*') + '</td><td>' + int(t.ag) + '</td><td>' + int(m.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td><td>' + (t.taxa == null ? '-' : pct(t.taxa)) + '</td></tr>';
-      }).join('') + '<tr class="vg-total"><th>Total do time</th><td></td><td>' + int(tot.ag) + '</td><td>' + int(totMes.ag) + '</td><td>' + int(tot.re) + '</td><td>' + int(tot.ns) + '</td><td>' + int(tot.fu) + '</td><td>' + (tot.taxa == null ? '-' : pct(tot.taxa)) + '</td></tr>' +
-        ias.map(function (id) {
-          var r = por[id], t = somaSdr(r), m = somaSdr(r.filter(function (x) { return x.dia.slice(0, 7) === mes; }));
-          return '<tr class="c-ia"><th>' + esc(r[0].nome) + ' <small>(comparação, fora do total)</small></th><td></td><td>' + int(t.ag) + '</td><td>' + int(m.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td><td>' + (t.taxa == null ? '-' : pct(t.taxa)) + '</td></tr>';
-        }).join('');
-      h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>SDR</th><th>Início</th><th>Agendamentos (total)</th><th>Agendamentos no mês</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th><th>Taxa de realização</th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
-      h += '<p class="nota">* Sem data de entrada cadastrada: mostra o primeiro agendamento registrado no CIC. A linha da IA SDR é só para comparação e só o gestor enxerga.</p>';
-      h += humanos.map(function (id) { return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(por[id][0].nome) + '</h2></header>' + sdrBloco(por[id], mes) + '</section>'; }).join('');
+      var linha = function (r, t, cls, nome) {
+        return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + nome + '</th><td>' + int(t.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td><td>' + (t.taxa == null ? '-' : pct(t.taxa)) + '</td></tr>';
+      };
+      var corpo = humanos.map(function (id) { var r = por[id]; return linha(r, somaSdr(noPeriodo(r, per)), '', esc(r[0].nome)); }).join('') +
+        '<tr class="vg-total"><th>Total do time</th><td>' + int(tot.ag) + '</td><td>' + int(tot.re) + '</td><td>' + int(tot.ns) + '</td><td>' + int(tot.fu) + '</td><td>' + (tot.taxa == null ? '-' : pct(tot.taxa)) + '</td></tr>' +
+        ias.map(function (id) { var r = por[id]; return linha(r, somaSdr(noPeriodo(r, per)), 'c-ia', esc(r[0].nome) + ' <small>(comparação, fora do total)</small>'); }).join('');
+      h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>SDR</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th><th>Taxa de realização</th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
+      h += '<p class="nota">A linha da IA SDR é só para comparação e só o gestor enxerga.</p>';
+      h += humanos.map(function (id) { return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(por[id][0].nome) + '</h2></header>' + sdrBloco(por[id], per) + '</section>'; }).join('');
       $('painel').innerHTML = h + notaSdr();
       ligar();
     }, painelErro);
