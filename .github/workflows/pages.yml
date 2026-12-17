@@ -25,7 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      # v5 em diante: empacota com a versao de upload-artifact que o
+      # deploy-pages@v4 consegue enxergar. Com a v3 o pacote era criado mas
+      # o deploy nao o encontrava ("No artifacts named github-pages").
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: app
       - id: deploy
