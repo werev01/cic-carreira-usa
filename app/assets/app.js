@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17e';
+  var BUILD = '2026-12-17f';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1208,8 +1208,6 @@
     funcionario_corporativo: 'Funcionário corporativo', subemprego: 'Subemprego',
     jovem_ou_filho: 'Jovem ou filho', sem_status: 'Sem status', nao_se_encaixa: 'Não se encaixa'
   };
-  var DIA_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-
   function rot(mapa, v) { return v ? (mapa[v] || String(v).replace(/_/g, ' ')) : '-'; }
   function nota1(v) { return v == null ? '-' : Number(v).toFixed(1).replace('.', ','); }
   function corNota(v) { return v == null ? '' : (v >= 7 ? 's-bom' : (v >= 5 ? 's-ok' : 's-ruim')); }
@@ -1219,8 +1217,7 @@
     if (!iso) return '-';
     var p = String(iso).slice(0, 10).split('-');
     if (p.length !== 3) return esc(iso);
-    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-    return dmy(iso) + ' <small class="dia-sem">' + DIA_SEM[d.getDay()] + '</small>';
+    return dmy(iso);
   }
 
   // markdown simples: so o que a rubrica gera (titulos, negrito, listas e tabelas)
@@ -1343,14 +1340,12 @@
 
       var comNota = linhas.filter(function (c) { return c.nota_final != null; });
       var media = comNota.length ? comNota.reduce(function (a, c) { return a + Number(c.nota_final); }, 0) / comNota.length : null;
-      var altas = linhas.reduce(function (a, c) { return a + (Number(c.pendencias_altas) || 0); }, 0);
       var semPasso = linhas.filter(function (c) { return c.resultado === 'sem_proximo_passo'; }).length;
 
       h += '<p class="periodo">' + esc(rotuloPeriodo(per)) + '</p>';
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Calls analisadas</div><div class="kpi-valor">' + int(linhas.length) + '</div><div class="kpi-sub">' + (filtroCallCloser ? esc(filtroCallCloser) : 'time todo') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Nota média</div><div class="kpi-valor">' + nota1(media) + '</div><div class="kpi-sub">de 0 a 10, pela rubrica</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Pendências graves</div><div class="kpi-valor">' + int(altas) + '</div><div class="kpi-sub">precisam de ação do gestor</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Sem próximo passo</div><div class="kpi-valor">' + int(semPasso) + '</div><div class="kpi-sub">de ' + int(linhas.length) + ' calls no período</div></div></div>';
 
       h += '<div class="c-banner"><span>' + icone('info') + '</span><div>A nota mede <b>como a call foi conduzida</b>, não o resultado: uma call que fechou pode ter nota baixa, e uma que não fechou pode ter sido bem conduzida. Por isso a coluna Resultado anda sempre ao lado da nota.</div></div>';
@@ -1361,17 +1356,17 @@
           '<td class="quebra"><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b></td>' +
           '<td>' + esc(c.closer_nome || '-') + '</td>' +
           '<td class="n">' + (c.nota_final == null
-            ? '<span class="c-badge" title="A rubrica manda não dar nota nesta conversa">não avaliada</span>'
-            : '<span class="c-badge ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>' +
-              (Number(c.pesos_avaliados) && Number(c.pesos_avaliados) < 100 ? ' <small>base ' + int(c.pesos_avaliados) + '</small>' : '')) + '</td>' +
+            ? '<span class="c-badge nota sem-nota" title="A rubrica manda não dar nota nesta conversa">-</span>'
+            : '<span class="c-badge nota ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>') + '</td>' +
+          '<td class="n base-cel">' + (c.nota_final == null ? '-' : int(c.pesos_avaliados || 100)) + '</td>' +
           '<td>' + esc(rot(RESULTADO_ROT, c.resultado)) + '</td>' +
           '<td>' + esc(rot(PERSONA_ROT, c.persona)) + '</td>' +
-          '<td class="n">' + (Number(c.pendencias_altas) ? '<span class="c-badge s-ruim">' + int(c.pendencias_altas) + ' grave' + (c.pendencias_altas > 1 ? 's' : '') + '</span>' : int(c.pendencias || 0)) + '</td>' +
           '<td><button class="btn-secundario btn-call" data-id="' + c.id + '">Abrir</button></td></tr>';
       }).join('');
 
       h += '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Data</th><th>Lead</th><th>Closer</th>' +
-        '<th class="n">Nota</th><th>Resultado</th><th>Persona</th><th class="n">Pendências</th><th></th></tr></thead><tbody>' +
+        '<th class="n">Nota</th><th class="n" title="Soma dos pesos que puderam ser avaliados">Base</th>' +
+        '<th>Resultado</th><th>Persona</th><th></th></tr></thead><tbody>' +
         corpo + '</tbody></table></div>';
 
       $('painel').innerHTML = h;
@@ -1397,11 +1392,10 @@
         ['link_transcricao', 'Transcrição'],
         ['link_negocio', 'Negócio no Pipedrive']
       ].filter(function (x) { return c[x[0]]; }).map(function (x) {
-        return '<a class="btn-secundario btn-link-call" href="' + esc(c[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + ' ↗</a>';
+        return '<a class="btn-link-call" href="' + esc(c[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + ' ↗</a>';
       }).join('');
 
-      var h = '<div class="painel-cabeca"><button class="btn-secundario" id="voltar-calls">← Voltar para a lista</button>' +
-        (links ? '<div class="call-links">' + links + '</div>' : '') + '</div>';
+      var h = '<div class="painel-cabeca"><button class="btn-secundario" id="voltar-calls">← Voltar para a lista</button></div>';
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor' + (c.nota_final == null ? ' kpi-txt' : '') + '">' +
           (c.nota_final == null ? 'não avaliada' : nota1(c.nota_final)) + '</div><div class="kpi-sub">' +
@@ -1409,7 +1403,8 @@
             : (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100')) + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor kpi-txt">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(rot(PERSONA_ROT, c.persona)) + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div></div>';
+        '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div></div>' +
+        (links ? '<div class="call-links">' + links + '</div>' : '');
 
       var pend = d.pendencias || [];
       var graves = pend.filter(function (x) { return x.severidade === 'alta'; });

@@ -847,6 +847,17 @@ mark.sem-lastro {
   border-bottom: 2px dotted var(--erro); cursor: help;
 }
 mark.sem-lastro.parcial { background: #fdf3e3; border-bottom-color: var(--whiskey); }
-.call-links { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.btn-link-call { text-decoration: none; white-space: nowrap; }
+/* os tres links da call: discretos, abaixo dos quadros */
+.call-links { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; }
+.btn-link-call {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border: 1px solid var(--grey); border-radius: 999px;
+  font-size: 12.5px; color: var(--texto-2); text-decoration: none; white-space: nowrap;
+  background: var(--branco);
+}
+.btn-link-call:hover { border-color: var(--navy); color: var(--navy); }
+/* nota alinhada na coluna, com ou sem avaliacao */
+.c-badge.nota { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.c-badge.sem-nota { color: var(--texto-2); }
+.base-cel { color: var(--texto-2); font-size: 13px; }
 .nota-rodape { font-size: 13px; color: var(--texto-2); font-family: inherit; }
