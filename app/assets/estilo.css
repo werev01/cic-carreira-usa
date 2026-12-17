@@ -800,7 +800,8 @@ tr.rei td strong { color: #8a6a2c; }
 .per-datas { display: inline-flex; flex-wrap: wrap; gap: 12px; }
 
 /* ---------- analise de calls (doc 33) ---------- */
-.md { max-width: 80ch; }
+.md { max-width: 112ch; text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+.md-h, .md .tabela { text-align: left; }
 .md-h { font-family: var(--f-titulo); color: var(--navy); margin: 22px 0 8px; line-height: 1.25; }
 h2.md-h { font-size: 20px; }
 h3.md-h { font-size: 17px; }
@@ -848,7 +849,7 @@ mark.sem-lastro {
 }
 mark.sem-lastro.parcial { background: #fdf3e3; border-bottom-color: var(--whiskey); }
 /* os tres links da call: discretos, abaixo dos quadros */
-.call-links { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; }
+.call-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 20px; }
 .btn-link-call {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 4px 10px; border: 1px solid var(--grey); border-radius: 999px;

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17f';
+  var BUILD = '2026-12-17g';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1403,7 +1403,10 @@
             : (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100')) + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor kpi-txt">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(rot(PERSONA_ROT, c.persona)) + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Duração</div><div class="kpi-valor kpi-txt">' +
+          (c.duracao_min ? int(c.duracao_min) + ' min' : '-') + '</div><div class="kpi-sub">' +
+          (c.duracao_min ? (Number(c.duracao_min) > 60 ? 'acima da referência de 30 a 50 min' : 'referência: 30 a 50 min') : 'a transcrição desta call não traz o tempo') + '</div></div></div>' +
         (links ? '<div class="call-links">' + links + '</div>' : '');
 
       var pend = d.pendencias || [];
