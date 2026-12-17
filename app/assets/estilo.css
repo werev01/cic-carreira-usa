@@ -798,3 +798,16 @@ tr.rei td strong { color: #8a6a2c; }
 .per-btn:focus-visible { outline: 2px solid var(--whiskey); outline-offset: 2px; }
 .per-btn.ativo { background: var(--navy); border-color: var(--navy); color: var(--branco); }
 .per-datas { display: inline-flex; flex-wrap: wrap; gap: 12px; }
+
+/* ---------- analise de calls (doc 33) ---------- */
+.md { max-width: 80ch; }
+.md-h { font-family: var(--f-titulo); color: var(--navy); margin: 22px 0 8px; line-height: 1.25; }
+h2.md-h { font-size: 22px; padding-left: 10px; border-left: 3px solid var(--whiskey); }
+h3.md-h { font-size: 18px; }
+h4.md-h, h5.md-h { font-size: 16px; }
+.md-p { margin: 0 0 10px; line-height: 1.6; }
+.md-ul { margin: 0 0 12px; padding-left: 20px; }
+.md-ul li { margin-bottom: 6px; line-height: 1.55; }
+.md .tabela-rolagem { margin: 10px 0 16px; }
+.call-linha td { vertical-align: middle; }
+.call-linha:hover { background: var(--linen); }

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-16d';
+  var BUILD = '2026-12-17a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -19,6 +19,7 @@
     sdrs:      { rotulo: 'SDRs',               desc: 'Agendamentos feitos por cada SDR e realização das calls, desde que começaram, e as ligações pelo JustCall (só o gestor vê). Sem meta por enquanto.', ic: 'closers' },
     meu:       { rotulo: 'Minha tela',         desc: 'Suas metas do mês, o seu ritmo e o que falta para bater.', ic: 'alvo', papeis: ['closer'] },
     meu_sdr:   { rotulo: 'Minha tela',         desc: 'Os agendamentos que você fez e a realização das suas calls.', ic: 'alvo', papeis: ['sdr'] },
+    calls:     { rotulo: 'Calls',              desc: 'Cada call de closer avaliada pela rubrica: nota, pontos fortes e fracos, objeções e o que treinar.', ic: 'alvo' },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
   };
   function telasDoPapel() {
@@ -220,6 +221,7 @@
     $('tela-titulo').textContent = TELAS[tela].rotulo;
     $('tela-desc').textContent = TELAS[tela].desc;
     $('lateral').classList.remove('aberta');
+    if (tela !== 'calls') callAberta = null;
     if (tela === 'inicio') telaInicio();
     else if (tela === 'visao') telaVisao();
     else if (tela === 'funil') telaFunil();
@@ -227,6 +229,7 @@
     else if (tela === 'meu') telaMinha();
     else if (tela === 'sdrs') telaSdrs();
     else if (tela === 'meu_sdr') telaMinhaSdr();
+    else if (tela === 'calls') telaCalls();
     else telaQualidade();
   }
   window.addEventListener('hashchange', function () { if (usuario) rota(); });
@@ -1183,6 +1186,188 @@
       lin.map(function (x) {
         return '<div class="c-corrida-linha ' + x.est + '"><span class="c-corrida-nome">' + esc(x.nome) + '</span><div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(x.p * 100)) + '%"></div><div class="regua-marco" style="left:' + Math.round(esp * 100) + '%"></div></div><span class="c-corrida-val">' + esc(moeda ? usd0(x.v) : int(x.v)) + ' <small>' + nf0.format(x.p * 100) + '%</small></span></div>';
       }).join('') + '</div>';
+  }
+
+  // ---------- analise de calls (doc 33) ----------
+  // A tela le vw_calls (lista) e call_detalhe() (uma call inteira).
+  // Nota e resultado andam sempre juntos: call que fechou pode ter nota baixa.
+  var callAberta = null;
+  var filtroCallCloser = '';
+
+  var RESULTADO_ROT = {
+    pago_na_call: 'Pago na call', compromisso_verbal: 'Compromisso verbal',
+    follow_up_marcado: 'Follow-up marcado', sem_proximo_passo: 'Sem próximo passo', recusou: 'Recusou'
+  };
+  var PERSONA_ROT = {
+    conjuge_de_americano: 'Cônjuge de americano', conjuge_que_acompanhou: 'Cônjuge que acompanhou',
+    estudante_opt: 'Estudante com OPT', estudante_cpt: 'Estudante com CPT',
+    funcionario_corporativo: 'Funcionário corporativo', subemprego: 'Subemprego',
+    jovem_ou_filho: 'Jovem ou filho', sem_status: 'Sem status', nao_se_encaixa: 'Não se encaixa'
+  };
+  function rot(mapa, v) { return v ? (mapa[v] || String(v).replace(/_/g, ' ')) : '-'; }
+  function nota1(v) { return v == null ? '-' : Number(v).toFixed(1).replace('.', ','); }
+  function corNota(v) { return v == null ? '' : (v >= 7 ? 's-bom' : (v >= 5 ? 's-ok' : 's-ruim')); }
+
+  // markdown simples: so o que a rubrica gera (titulos, negrito, listas e tabelas)
+  function md(txt) {
+    var linhas = String(txt || '').split('\n');
+    var out = [], tabela = [], lista = false;
+    function fechaLista() { if (lista) { out.push('</ul>'); lista = false; } }
+    function fechaTabela() {
+      if (!tabela.length) return;
+      var cels = function (l) { return l.replace(/^\||\|$/g, '').split('|').map(function (c) { return esc(c.trim()); }); };
+      var cab = cels(tabela[0]);
+      var corpo = tabela.slice(tabela.length > 1 && /^[\s|:-]+$/.test(tabela[1]) ? 2 : 1);
+      out.push('<div class="tabela-rolagem"><table class="tabela"><thead><tr>' +
+        cab.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        corpo.map(function (l) { return '<tr>' + cels(l).map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></div>');
+      tabela = [];
+    }
+    linhas.forEach(function (l) {
+      var t = l.trim();
+      if (/^\|.*\|$/.test(t)) { fechaLista(); tabela.push(t); return; }
+      fechaTabela();
+      if (!t) { fechaLista(); return; }
+      var inline = function (x) {
+        return esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>');
+      };
+      var m = t.match(/^(#{1,4})\s+(.*)$/);
+      if (m) { fechaLista(); out.push('<h' + (m[1].length + 1) + ' class="md-h">' + inline(m[2]) + '</h' + (m[1].length + 1) + '>'); return; }
+      if (/^[-*]\s+/.test(t)) { if (!lista) { out.push('<ul class="md-ul">'); lista = true; } out.push('<li>' + inline(t.replace(/^[-*]\s+/, '')) + '</li>'); return; }
+      fechaLista();
+      out.push('<p class="md-p">' + inline(t) + '</p>');
+    });
+    fechaLista(); fechaTabela();
+    return out.join('');
+  }
+
+  function telaCalls() {
+    if (callAberta) { return telaCallDetalhe(callAberta); }
+    painelMsg('Carregando...');
+    sb.from('vw_calls').select('*').order('data_call', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(500).then(function (r) {
+      if (r.error) throw r.error;
+      var todas = r.data || [];
+      var closers = [];
+      todas.forEach(function (c) { if (c.closer_nome && closers.indexOf(c.closer_nome) < 0) closers.push(c.closer_nome); });
+      closers.sort();
+      var linhas = filtroCallCloser ? todas.filter(function (c) { return c.closer_nome === filtroCallCloser; }) : todas;
+
+      var h = '<div class="painel-cabeca"><div class="filtros"><label class="seletor">Closer <select id="f-call-closer"><option value="">Time todo</option>' +
+        closers.map(function (n) { return '<option value="' + esc(n) + '"' + (n === filtroCallCloser ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
+        '</select></label></div></div>';
+
+      if (!linhas.length) {
+        $('painel').innerHTML = h + '<p class="painel-msg">Nenhuma call analisada ainda.</p>';
+        var f0 = $('f-call-closer');
+        if (f0) f0.addEventListener('change', function () { filtroCallCloser = f0.value; telaCalls(); });
+        return;
+      }
+
+      var comNota = linhas.filter(function (c) { return c.nota_final != null; });
+      var media = comNota.length ? comNota.reduce(function (a, c) { return a + Number(c.nota_final); }, 0) / comNota.length : null;
+      var altas = linhas.reduce(function (a, c) { return a + (Number(c.pendencias_altas) || 0); }, 0);
+      var semLastro = linhas.filter(function (c) { return Number(c.citacoes_nao_encontradas) > 0; }).length;
+
+      h += '<div class="kpis">' +
+        '<div class="kpi"><div class="kpi-rotulo">Calls analisadas</div><div class="kpi-valor">' + int(linhas.length) + '</div><div class="kpi-sub">' + (filtroCallCloser ? esc(filtroCallCloser) : 'time todo') + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Nota média</div><div class="kpi-valor">' + nota1(media) + '</div><div class="kpi-sub">de 0 a 10, pela rubrica</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Pendências graves</div><div class="kpi-valor">' + int(altas) + '</div><div class="kpi-sub">precisam de ação do gestor</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Com trecho não confirmado</div><div class="kpi-valor">' + int(semLastro) + '</div><div class="kpi-sub">de ' + int(linhas.length) + ' análises</div></div></div>';
+
+      h += '<div class="c-banner"><span>' + icone('info') + '</span><div>A nota mede <b>como a call foi conduzida</b>, não o resultado: uma call que fechou pode ter nota baixa, e uma que não fechou pode ter sido bem conduzida. Por isso a coluna Resultado anda sempre ao lado da nota.</div></div>';
+
+      var corpo = linhas.map(function (c) {
+        var alerta = Number(c.citacoes_nao_encontradas) > 0
+          ? ' <span class="c-badge s-ruim" title="A IA citou trechos que não foram encontrados na transcrição">' + int(c.citacoes_nao_encontradas) + ' sem lastro</span>' : '';
+        return '<tr class="call-linha" data-id="' + c.id + '">' +
+          '<td>' + esc(c.data_call || '-') + '</td>' +
+          '<td><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b>' + alerta + '</td>' +
+          '<td>' + esc(c.closer_nome || '-') + '</td>' +
+          '<td><span class="c-badge ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>' +
+            (Number(c.pesos_avaliados) && Number(c.pesos_avaliados) < 100 ? ' <small>base ' + int(c.pesos_avaliados) + '</small>' : '') + '</td>' +
+          '<td>' + esc(rot(RESULTADO_ROT, c.resultado)) + '</td>' +
+          '<td>' + esc(rot(PERSONA_ROT, c.persona)) + '</td>' +
+          '<td>' + (Number(c.pendencias_altas) ? '<span class="c-badge s-ruim">' + int(c.pendencias_altas) + ' grave' + (c.pendencias_altas > 1 ? 's' : '') + '</span>' : int(c.pendencias || 0)) + '</td>' +
+          '<td><button class="btn-secundario btn-call" data-id="' + c.id + '">Abrir</button></td></tr>';
+      }).join('');
+
+      h += '<div class="tabela-rolagem"><table class="tabela matriz"><thead><tr><th>Data</th><th>Lead</th><th>Closer</th><th>Nota</th><th>Resultado</th><th>Persona</th><th>Pendências</th><th></th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
+
+      $('painel').innerHTML = h;
+      var f = $('f-call-closer');
+      if (f) f.addEventListener('change', function () { filtroCallCloser = f.value; telaCalls(); });
+      Array.prototype.forEach.call(document.querySelectorAll('.btn-call'), function (b) {
+        b.addEventListener('click', function () { callAberta = Number(b.dataset.id); telaCallDetalhe(callAberta); });
+      });
+    }).catch(painelErro);
+  }
+
+  function telaCallDetalhe(id) {
+    painelMsg('Carregando a call...');
+    sb.rpc('call_detalhe', { p_id: id }).then(function (r) {
+      if (r.error) throw r.error;
+      var d = r.data;
+      if (!d) { painelMsg('Call não encontrada.'); return; }
+      var c = d.call || {};
+      var conf = d.conferencia || {};
+
+      var h = '<div class="painel-cabeca"><button class="btn-secundario" id="voltar-calls">← Voltar para a lista</button></div>';
+      h += '<div class="kpis">' +
+        '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor">' + nota1(c.nota_final) + '</div><div class="kpi-sub">' + (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100') + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor" style="font-size:1.2rem">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || '') + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor" style="font-size:1.2rem">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(rot(PERSONA_ROT, c.persona)) + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Citações conferidas</div><div class="kpi-valor">' + int(c.citacoes_total || 0) + '</div><div class="kpi-sub">' + int(c.citacoes_nao_encontradas || 0) + ' sem trecho na transcrição</div></div></div>';
+
+      if (Number(c.citacoes_nao_encontradas) > 0) {
+        var det = (conf.detalhe || []).map(function (x) {
+          return '<li>' + esc(x.onde || '') + (x.minuto ? ' (' + esc(x.minuto) + ')' : '') + ': “' + esc(x.citacao || '') + '”</li>';
+        }).join('');
+        h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(c.citacoes_nao_encontradas) + ' trecho(s) desta análise não foram encontrados na transcrição.</b> ' +
+          'O sistema confere cada citação contra o texto da call antes de gravar. Trate os itens abaixo com desconfiança:<ul class="md-ul">' + det + '</ul></div></div>';
+      }
+
+      if (d.feedback_closer) {
+        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Feedback para o closer</h2></header>' +
+          '<p class="c-sub">É este texto que o closer vê na tela dele, sem o resto do relatório.</p>' + md(d.feedback_closer) + '</section>';
+      }
+
+      var pend = d.pendencias || [];
+      if (pend.length) {
+        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Pendências da call</h2></header><div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Gravidade</th><th>Tipo</th><th>O que é</th><th>Conferido</th></tr></thead><tbody>' +
+          pend.map(function (x) {
+            var cls = x.severidade === 'alta' ? 's-ruim' : (x.severidade === 'media' ? 's-ok' : '');
+            return '<tr><td><span class="c-badge ' + cls + '">' + esc(x.severidade || '-') + '</span></td><td>' + esc(String(x.tipo || '').replace(/_/g, ' ')) + '</td><td>' + esc(x.texto || '') + '</td><td>' + esc(String(x.evidencia_status || '-').replace(/_/g, ' ')) + '</td></tr>';
+          }).join('') + '</tbody></table></div></section>';
+      }
+
+      var notas = d.notas || [];
+      if (notas.length) {
+        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Notas por etapa</h2></header><div class="tabela-rolagem"><table class="tabela matriz"><thead><tr><th>Item</th><th>Etapa</th><th>Peso</th><th>Nota</th><th>Por quê</th></tr></thead><tbody>' +
+          notas.map(function (x) {
+            return '<tr><th>' + esc(String(x.item || '').replace(/_/g, ' ')) + '</th><td>' + esc(x.etapa || '-') + '</td><td>' + int(x.peso || 0) + '</td>' +
+              '<td><span class="c-badge ' + corNota(x.nota) + '">' + (x.avaliado === false ? 'não avaliado' : nota1(x.nota)) + '</span></td><td>' + esc(x.comentario || '') + '</td></tr>';
+          }).join('') + '</tbody></table></div></section>';
+      }
+
+      var treinos = d.treinos || [];
+      if (treinos.length) {
+        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>O que treinar</h2></header><div class="tabela-rolagem"><table class="tabela"><thead><tr><th>#</th><th>Habilidade</th><th>Etapa</th><th>Aula</th><th>Exercício</th></tr></thead><tbody>' +
+          treinos.map(function (x) {
+            return '<tr><td>' + int(x.prioridade || 0) + '</td><td><b>' + esc(x.habilidade || '') + '</b></td><td>' + esc(x.etapa || '-') + '</td><td>' + esc(x.aula || '-') + '</td><td>' + esc(x.exercicio || '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' + (d.manter ? '<p class="c-sub"><b>Manter:</b> ' + esc(d.manter) + '</p>' : '') + '</section>';
+      }
+
+      if (d.relatorio_md) {
+        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Relatório completo</h2></header><div class="md">' + md(d.relatorio_md) + '</div></section>';
+      }
+
+      h += '<p class="c-sub">Analisado pela rubrica ' + esc(c.prompt_versao || '?') + ', modelo ' + esc(c.modelo || '?') + '.</p>';
+
+      $('painel').innerHTML = h;
+      var v = $('voltar-calls');
+      if (v) v.addEventListener('click', function () { callAberta = null; telaCalls(); });
+    }).catch(painelErro);
   }
 
   // ---------- telas dos SDRs / pré-vendas (doc 34) ----------
