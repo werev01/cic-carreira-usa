@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17c';
+  var BUILD = '2026-12-17d';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1377,7 +1377,17 @@
       var c = d.call || {};
       var conf = d.conferencia || {};
 
-      var h = '<div class="painel-cabeca"><button class="btn-secundario" id="voltar-calls">← Voltar para a lista</button></div>';
+      // os tres links do topo: so aparece o que existe
+      var links = [
+        ['link_gravacao', 'Gravação da call'],
+        ['link_transcricao', 'Transcrição'],
+        ['link_negocio', 'Negócio no Pipedrive']
+      ].filter(function (x) { return c[x[0]]; }).map(function (x) {
+        return '<a class="btn-secundario btn-link-call" href="' + esc(c[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + ' ↗</a>';
+      }).join('');
+
+      var h = '<div class="painel-cabeca"><button class="btn-secundario" id="voltar-calls">← Voltar para a lista</button>' +
+        (links ? '<div class="call-links">' + links + '</div>' : '') + '</div>';
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor">' + nota1(c.nota_final) + '</div><div class="kpi-sub">' + (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
