@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17g';
+  var BUILD = '2026-12-17h';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1395,7 +1395,7 @@
         return '<a class="btn-link-call" href="' + esc(c[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + ' ↗</a>';
       }).join('');
 
-      var h = '<div class="painel-cabeca"><button class="btn-secundario" id="voltar-calls">← Voltar para a lista</button></div>';
+      var h = '<div class="painel-cabeca"><button type="button" class="btn-pil" id="voltar-calls">← Voltar para a lista</button></div>';
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor' + (c.nota_final == null ? ' kpi-txt' : '') + '">' +
           (c.nota_final == null ? 'não avaliada' : nota1(c.nota_final)) + '</div><div class="kpi-sub">' +
