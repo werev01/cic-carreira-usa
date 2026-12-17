@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17d';
+  var BUILD = '2026-12-17e';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1196,6 +1196,7 @@
   // ou os titulos, a tela acompanha sozinha, sem mexer em codigo.
   var callAberta = null;
   var filtroCallCloser = '';
+  var filtroCallVersao = '';   // vazio = a rubrica mais recente
 
   var RESULTADO_ROT = {
     pago_na_call: 'Pago na call', compromisso_verbal: 'Compromisso verbal',
@@ -1308,20 +1309,31 @@
       .limit(500).then(function (r) {
       if (r.error) throw r.error;
       var todas = r.data || [];
+      var versoes = [];
+      todas.forEach(function (c) { if (c.prompt_versao && versoes.indexOf(c.prompt_versao) < 0) versoes.push(c.prompt_versao); });
+      versoes.sort().reverse();
+      var versaoVer = filtroCallVersao || versoes[0] || '';
+      var daVersao = todas.filter(function (c) { return !versaoVer || c.prompt_versao === versaoVer; });
+
       var closers = [];
-      todas.forEach(function (c) { if (c.closer_nome && closers.indexOf(c.closer_nome) < 0) closers.push(c.closer_nome); });
+      daVersao.forEach(function (c) { if (c.closer_nome && closers.indexOf(c.closer_nome) < 0) closers.push(c.closer_nome); });
       closers.sort();
-      var linhas = filtroCallCloser ? todas.filter(function (c) { return c.closer_nome === filtroCallCloser; }) : todas;
+      var linhas = filtroCallCloser ? daVersao.filter(function (c) { return c.closer_nome === filtroCallCloser; }) : daVersao;
 
       var seletorCl = '<div class="filtros"><label class="seletor">Closer <select id="f-call-closer"><option value="">Time todo</option>' +
         closers.map(function (n) { return '<option value="' + esc(n) + '"' + (n === filtroCallCloser ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
-        '</select></label></div>';
+        '</select></label>' +
+        (versoes.length > 1 ? '<label class="seletor">Rubrica <select id="f-call-versao">' + versoes.map(function (v) {
+          return '<option value="' + esc(v) + '"' + (v === versaoVer ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></label>' : '') +
+        '</div>';
       var h = '<div class="painel-cabeca">' + seletorPeriodo() + seletorCl + '</div>';
 
       var ligarTudo = function () {
         ligarPeriodo(telaCalls);
         var f = $('f-call-closer');
         if (f) f.addEventListener('change', function () { filtroCallCloser = f.value; telaCalls(); });
+        var fv = $('f-call-versao');
+        if (fv) fv.addEventListener('change', function () { filtroCallVersao = fv.value; telaCalls(); });
       };
 
       if (!linhas.length) {
@@ -1348,8 +1360,10 @@
           '<td class="data-cel">' + dataBr(c.data_call) + '</td>' +
           '<td class="quebra"><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b></td>' +
           '<td>' + esc(c.closer_nome || '-') + '</td>' +
-          '<td class="n"><span class="c-badge ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>' +
-            (Number(c.pesos_avaliados) && Number(c.pesos_avaliados) < 100 ? ' <small>base ' + int(c.pesos_avaliados) + '</small>' : '') + '</td>' +
+          '<td class="n">' + (c.nota_final == null
+            ? '<span class="c-badge" title="A rubrica manda não dar nota nesta conversa">não avaliada</span>'
+            : '<span class="c-badge ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>' +
+              (Number(c.pesos_avaliados) && Number(c.pesos_avaliados) < 100 ? ' <small>base ' + int(c.pesos_avaliados) + '</small>' : '')) + '</td>' +
           '<td>' + esc(rot(RESULTADO_ROT, c.resultado)) + '</td>' +
           '<td>' + esc(rot(PERSONA_ROT, c.persona)) + '</td>' +
           '<td class="n">' + (Number(c.pendencias_altas) ? '<span class="c-badge s-ruim">' + int(c.pendencias_altas) + ' grave' + (c.pendencias_altas > 1 ? 's' : '') + '</span>' : int(c.pendencias || 0)) + '</td>' +
@@ -1389,7 +1403,10 @@
       var h = '<div class="painel-cabeca"><button class="btn-secundario" id="voltar-calls">← Voltar para a lista</button>' +
         (links ? '<div class="call-links">' + links + '</div>' : '') + '</div>';
       h += '<div class="kpis">' +
-        '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor">' + nota1(c.nota_final) + '</div><div class="kpi-sub">' + (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100') + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor' + (c.nota_final == null ? ' kpi-txt' : '') + '">' +
+          (c.nota_final == null ? 'não avaliada' : nota1(c.nota_final)) + '</div><div class="kpi-sub">' +
+          (c.nota_final == null ? 'a rubrica manda não dar nota nesta conversa'
+            : (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100')) + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor kpi-txt">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(rot(PERSONA_ROT, c.persona)) + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div></div>';
