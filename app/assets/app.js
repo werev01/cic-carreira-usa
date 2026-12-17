@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17h';
+  var BUILD = '2026-12-17i';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1386,13 +1386,30 @@
       var c = d.call || {};
       var conf = d.conferencia || {};
 
-      // os tres links do topo: so aparece o que existe
+      // os tres links do topo. O que ainda nao existe vira pastilha apagada,
+      // para o gestor saber que o link falta em vez de achar que nunca houve.
+      // A gravacao do Meet demora a ficar pronta, e um robo volta a procurar
+      // de hora em hora durante tres dias, entao o aviso muda com a idade da call.
+      var recente = (function () {
+        if (!c.data_call) return false;
+        var d = new Date(String(c.data_call).slice(0, 10) + 'T12:00:00');
+        return (Date.now() - d.getTime()) < 3 * 24 * 60 * 60 * 1000;
+      })();
+
       var links = [
-        ['link_gravacao', 'Gravação da call'],
-        ['link_transcricao', 'Transcrição'],
-        ['link_negocio', 'Negócio no Pipedrive']
-      ].filter(function (x) { return c[x[0]]; }).map(function (x) {
-        return '<a class="btn-link-call" href="' + esc(c[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + ' ↗</a>';
+        ['link_gravacao', 'Gravação da call',
+          recente ? 'Gravação processando' : 'Gravação indisponível',
+          recente ? 'O Google ainda está gerando o vídeo. O sistema volta a procurar de hora em hora.'
+                  : 'Não foi encontrada no Google Meet. Pode ter sido apagada ou a call não foi gravada.'],
+        ['link_transcricao', 'Transcrição', 'Transcrição indisponível',
+          'O arquivo da transcrição não foi encontrado no Drive.'],
+        ['link_negocio', 'Negócio no Pipedrive', 'Negócio não vinculado',
+          'Esta análise não está ligada a um negócio do Pipedrive.']
+      ].map(function (x) {
+        if (c[x[0]]) {
+          return '<a class="btn-link-call" href="' + esc(c[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + ' ↗</a>';
+        }
+        return '<span class="btn-link-call vazio" title="' + esc(x[3]) + '">' + esc(x[2]) + '</span>';
       }).join('');
 
       var h = '<div class="painel-cabeca"><button type="button" class="btn-pil" id="voltar-calls">← Voltar para a lista</button></div>';
