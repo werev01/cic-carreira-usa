@@ -802,17 +802,49 @@ tr.rei td strong { color: #8a6a2c; }
 /* ---------- analise de calls (doc 33) ---------- */
 .md { max-width: 80ch; }
 .md-h { font-family: var(--f-titulo); color: var(--navy); margin: 22px 0 8px; line-height: 1.25; }
-h2.md-h { font-size: 22px; padding-left: 10px; border-left: 3px solid var(--whiskey); }
-h3.md-h { font-size: 18px; }
-h4.md-h, h5.md-h { font-size: 16px; }
+h2.md-h { font-size: 20px; }
+h3.md-h { font-size: 17px; }
+h4.md-h, h5.md-h { font-size: 15px; }
 .md-p { margin: 0 0 10px; line-height: 1.6; }
 .md-ul { margin: 0 0 12px; padding-left: 20px; }
 .md-ul li { margin-bottom: 6px; line-height: 1.55; }
 .md .tabela-rolagem { margin: 10px 0 16px; }
+.md .tabela td { white-space: normal; line-height: 1.45; vertical-align: top; }
+.md .tabela td:first-child { white-space: nowrap; }
+
 .call-linha td { vertical-align: middle; }
 .call-linha:hover { background: var(--linen); }
+.data-cel { white-space: nowrap; }
+.dia-sem { color: var(--texto-2); font-weight: 400; font-size: 11.5px; margin-left: 4px; }
+.kpi-valor.kpi-txt { font-size: 1.2rem; line-height: 1.3; }
+
 /* colunas de texto corrido: quebram em vez de empurrar a tabela para fora */
 .tabela .call-txt { white-space: normal; min-width: 220px; line-height: 1.45; }
 .c-bloco .tabela td, .c-bloco .tabela th { vertical-align: top; }
+.call-parte .tabela td, .call-parte .tabela th { vertical-align: top; }
 .c-bloco .tabela td.n, .c-bloco .tabela th.n { font-variant-numeric: tabular-nums; }
-.md .tabela td { white-space: normal; line-height: 1.45; }
+
+/* as partes do relatorio, na ordem da rubrica, abrindo e fechando */
+.call-partes { margin-top: 18px; }
+.call-parte { border: 1px solid var(--grey); border-radius: var(--raio); background: var(--branco); margin-bottom: 10px; }
+.call-parte > summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+  padding: 13px 16px; font-family: var(--f-titulo); font-size: 16px; color: var(--navy);
+  border-radius: var(--raio);
+}
+.call-parte > summary::-webkit-details-marker { display: none; }
+.call-parte > summary:hover { background: var(--linen); }
+.call-parte > summary:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.cp-seta { flex: 0 0 12px; color: var(--whiskey); font-size: 18px; line-height: 1; transition: transform .15s; }
+.call-parte[open] > .cp-seta, .call-parte[open] > summary .cp-seta { transform: rotate(90deg); }
+.call-parte[open] > summary { border-bottom: 1px solid #eee8e6; border-radius: var(--raio) var(--raio) 0 0; }
+.call-parte > .md, .call-parte > .tabela-rolagem { padding: 14px 16px 16px; }
+.call-parte > .md > .md-h:first-child { margin-top: 0; }
+
+/* trecho que a conferencia nao achou na transcricao */
+mark.sem-lastro {
+  background: #fdeaea; color: inherit; padding: 1px 2px; border-radius: 2px;
+  border-bottom: 2px dotted var(--erro); cursor: help;
+}
+mark.sem-lastro.parcial { background: #fdf3e3; border-bottom-color: var(--whiskey); }
+.nota-rodape { font-size: 13px; color: var(--texto-2); font-family: inherit; }

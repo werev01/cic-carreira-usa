@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17b';
+  var BUILD = '2026-12-17c';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1190,7 +1190,10 @@
 
   // ---------- analise de calls (doc 33) ----------
   // A tela le vw_calls (lista) e call_detalhe() (uma call inteira).
-  // Nota e resultado andam sempre juntos: call que fechou pode ter nota baixa.
+  // O relatorio vem pronto da rubrica, em partes numeradas. Em vez de remontar
+  // cada parte aqui, a tela fatia o texto nos titulos "## " e vira um bloco que
+  // abre e fecha. Assim a ordem e sempre a da rubrica: se a Gabi mudar a ordem
+  // ou os titulos, a tela acompanha sozinha, sem mexer em codigo.
   var callAberta = null;
   var filtroCallCloser = '';
 
@@ -1204,9 +1207,20 @@
     funcionario_corporativo: 'Funcionário corporativo', subemprego: 'Subemprego',
     jovem_ou_filho: 'Jovem ou filho', sem_status: 'Sem status', nao_se_encaixa: 'Não se encaixa'
   };
+  var DIA_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
   function rot(mapa, v) { return v ? (mapa[v] || String(v).replace(/_/g, ' ')) : '-'; }
   function nota1(v) { return v == null ? '-' : Number(v).toFixed(1).replace('.', ','); }
   function corNota(v) { return v == null ? '' : (v >= 7 ? 's-bom' : (v >= 5 ? 's-ok' : 's-ruim')); }
+
+  // 2026-12-16 -> 16/12/2026 com o dia da semana discreto ao lado
+  function dataBr(iso) {
+    if (!iso) return '-';
+    var p = String(iso).slice(0, 10).split('-');
+    if (p.length !== 3) return esc(iso);
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    return dmy(iso) + ' <small class="dia-sem">' + DIA_SEM[d.getDay()] + '</small>';
+  }
 
   // markdown simples: so o que a rubrica gera (titulos, negrito, listas e tabelas)
   function md(txt) {
@@ -1218,7 +1232,7 @@
       var cels = function (l) { return l.replace(/^\||\|$/g, '').split('|').map(function (c) { return esc(c.trim()); }); };
       var cab = cels(tabela[0]);
       var corpo = tabela.slice(tabela.length > 1 && /^[\s|:-]+$/.test(tabela[1]) ? 2 : 1);
-      out.push('<div class="tabela-rolagem"><table class="tabela"><thead><tr>' +
+      out.push('<div class="tabela-rolagem"><table class="tabela lista"><thead><tr>' +
         cab.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' +
         corpo.map(function (l) { return '<tr>' + cels(l).map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') +
         '</tbody></table></div>');
@@ -1242,10 +1256,56 @@
     return out.join('');
   }
 
+  // Grifa, dentro do texto ja renderizado, as citacoes que a conferencia nao
+  // achou na transcricao. O texto da citacao pode aparecer com aspas curvas ou
+  // retas, entao tenta as duas formas e desiste em silencio se nao casar.
+  function grifarSemLastro(html, conf) {
+    var itens = (conf && conf.detalhe) || [];
+    itens.forEach(function (x) {
+      var bruto = String(x.citacao || '').trim();
+      if (bruto.length < 12) return;
+      var parcial = x.status === 'parcial';
+      var dica = parcial
+        ? 'Trecho encontrado só em parte na transcrição'
+        : 'Trecho não encontrado na transcrição';
+      var cls = parcial ? 'sem-lastro parcial' : 'sem-lastro';
+      var tentativas = [esc(bruto), esc(bruto.replace(/["']/g, '\u201d')), esc(bruto.replace(/[\u201c\u201d]/g, '"'))];
+      for (var i = 0; i < tentativas.length; i++) {
+        var alvo = tentativas[i];
+        if (alvo && html.indexOf(alvo) >= 0) {
+          html = html.split(alvo).join('<mark class="' + cls + '" title="' + esc(dica) + '">' + alvo + '</mark>');
+          return;
+        }
+      }
+    });
+    return html;
+  }
+
+  // Quebra o relatorio nas partes numeradas da rubrica. A ultima parte e o bloco
+  // de dados para o sistema (JSON), que nao interessa a quem le.
+  function fatiarRelatorio(texto) {
+    var linhas = String(texto || '').split('\n');
+    var partes = [], atual = null;
+    linhas.forEach(function (l) {
+      var m = l.match(/^##\s+(.*)$/);
+      if (m) { atual = { titulo: m[1].trim(), linhas: [] }; partes.push(atual); return; }
+      if (atual) atual.linhas.push(l);
+    });
+    return partes.filter(function (p) {
+      return !/dados para o sistema|json/i.test(p.titulo);
+    }).map(function (p) {
+      return { titulo: p.titulo.replace(/^\d+\.\s*/, ''), corpo: p.linhas.join('\n').trim() };
+    });
+  }
+
   function telaCalls() {
     if (callAberta) { return telaCallDetalhe(callAberta); }
     painelMsg('Carregando...');
-    sb.from('vw_calls').select('*').order('data_call', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(500).then(function (r) {
+    var per = periodoAtual();
+    sb.from('vw_calls').select('*')
+      .gte('data_call', per.ini).lte('data_call', per.fim)
+      .order('data_call', { ascending: false, nullsFirst: false }).order('id', { ascending: false })
+      .limit(500).then(function (r) {
       if (r.error) throw r.error;
       var todas = r.data || [];
       var closers = [];
@@ -1253,36 +1313,40 @@
       closers.sort();
       var linhas = filtroCallCloser ? todas.filter(function (c) { return c.closer_nome === filtroCallCloser; }) : todas;
 
-      var h = '<div class="painel-cabeca"><div class="filtros"><label class="seletor">Closer <select id="f-call-closer"><option value="">Time todo</option>' +
+      var seletorCl = '<div class="filtros"><label class="seletor">Closer <select id="f-call-closer"><option value="">Time todo</option>' +
         closers.map(function (n) { return '<option value="' + esc(n) + '"' + (n === filtroCallCloser ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
-        '</select></label></div></div>';
+        '</select></label></div>';
+      var h = '<div class="painel-cabeca">' + seletorPeriodo() + seletorCl + '</div>';
+
+      var ligarTudo = function () {
+        ligarPeriodo(telaCalls);
+        var f = $('f-call-closer');
+        if (f) f.addEventListener('change', function () { filtroCallCloser = f.value; telaCalls(); });
+      };
 
       if (!linhas.length) {
-        $('painel').innerHTML = h + '<p class="painel-msg">Nenhuma call analisada ainda.</p>';
-        var f0 = $('f-call-closer');
-        if (f0) f0.addEventListener('change', function () { filtroCallCloser = f0.value; telaCalls(); });
-        return;
+        $('painel').innerHTML = h + '<p class="painel-msg">Nenhuma call analisada no período.</p>';
+        ligarTudo(); return;
       }
 
       var comNota = linhas.filter(function (c) { return c.nota_final != null; });
       var media = comNota.length ? comNota.reduce(function (a, c) { return a + Number(c.nota_final); }, 0) / comNota.length : null;
       var altas = linhas.reduce(function (a, c) { return a + (Number(c.pendencias_altas) || 0); }, 0);
-      var semLastro = linhas.filter(function (c) { return Number(c.citacoes_nao_encontradas) > 0; }).length;
+      var semPasso = linhas.filter(function (c) { return c.resultado === 'sem_proximo_passo'; }).length;
 
+      h += '<p class="periodo">' + esc(rotuloPeriodo(per)) + '</p>';
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Calls analisadas</div><div class="kpi-valor">' + int(linhas.length) + '</div><div class="kpi-sub">' + (filtroCallCloser ? esc(filtroCallCloser) : 'time todo') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Nota média</div><div class="kpi-valor">' + nota1(media) + '</div><div class="kpi-sub">de 0 a 10, pela rubrica</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Pendências graves</div><div class="kpi-valor">' + int(altas) + '</div><div class="kpi-sub">precisam de ação do gestor</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Com trecho não confirmado</div><div class="kpi-valor">' + int(semLastro) + '</div><div class="kpi-sub">de ' + int(linhas.length) + ' análises</div></div></div>';
+        '<div class="kpi"><div class="kpi-rotulo">Sem próximo passo</div><div class="kpi-valor">' + int(semPasso) + '</div><div class="kpi-sub">de ' + int(linhas.length) + ' calls no período</div></div></div>';
 
       h += '<div class="c-banner"><span>' + icone('info') + '</span><div>A nota mede <b>como a call foi conduzida</b>, não o resultado: uma call que fechou pode ter nota baixa, e uma que não fechou pode ter sido bem conduzida. Por isso a coluna Resultado anda sempre ao lado da nota.</div></div>';
 
       var corpo = linhas.map(function (c) {
-        var alerta = Number(c.citacoes_nao_encontradas) > 0
-          ? ' <span class="c-badge s-ruim" title="A IA citou trechos que não foram encontrados na transcrição">' + int(c.citacoes_nao_encontradas) + ' sem lastro</span>' : '';
         return '<tr class="call-linha" data-id="' + c.id + '">' +
-          '<td>' + esc(c.data_call || '-') + '</td>' +
-          '<td class="quebra"><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b>' + alerta + '</td>' +
+          '<td class="data-cel">' + dataBr(c.data_call) + '</td>' +
+          '<td class="quebra"><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b></td>' +
           '<td>' + esc(c.closer_nome || '-') + '</td>' +
           '<td class="n"><span class="c-badge ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>' +
             (Number(c.pesos_avaliados) && Number(c.pesos_avaliados) < 100 ? ' <small>base ' + int(c.pesos_avaliados) + '</small>' : '') + '</td>' +
@@ -1292,11 +1356,12 @@
           '<td><button class="btn-secundario btn-call" data-id="' + c.id + '">Abrir</button></td></tr>';
       }).join('');
 
-      h += '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Data</th><th>Lead</th><th>Closer</th><th class="n">Nota</th><th>Resultado</th><th>Persona</th><th class="n">Pendências</th><th></th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
+      h += '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Data</th><th>Lead</th><th>Closer</th>' +
+        '<th class="n">Nota</th><th>Resultado</th><th>Persona</th><th class="n">Pendências</th><th></th></tr></thead><tbody>' +
+        corpo + '</tbody></table></div>';
 
       $('painel').innerHTML = h;
-      var f = $('f-call-closer');
-      if (f) f.addEventListener('change', function () { filtroCallCloser = f.value; telaCalls(); });
+      ligarTudo();
       Array.prototype.forEach.call(document.querySelectorAll('.btn-call'), function (b) {
         b.addEventListener('click', function () { callAberta = Number(b.dataset.id); telaCallDetalhe(callAberta); });
       });
@@ -1315,60 +1380,50 @@
       var h = '<div class="painel-cabeca"><button class="btn-secundario" id="voltar-calls">← Voltar para a lista</button></div>';
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor">' + nota1(c.nota_final) + '</div><div class="kpi-sub">' + (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100') + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor" style="font-size:1.2rem">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || '') + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor" style="font-size:1.2rem">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(rot(PERSONA_ROT, c.persona)) + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Citações conferidas</div><div class="kpi-valor">' + int(c.citacoes_total || 0) + '</div><div class="kpi-sub">' + int(c.citacoes_nao_encontradas || 0) + ' sem trecho na transcrição</div></div></div>';
-
-      if (Number(c.citacoes_nao_encontradas) > 0) {
-        var det = (conf.detalhe || []).map(function (x) {
-          return '<li>' + esc(x.onde || '') + (x.minuto ? ' (' + esc(x.minuto) + ')' : '') + ': “' + esc(x.citacao || '') + '”</li>';
-        }).join('');
-        h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(c.citacoes_nao_encontradas) + ' trecho(s) desta análise não foram encontrados na transcrição.</b> ' +
-          'O sistema confere cada citação contra o texto da call antes de gravar. Trate os itens abaixo com desconfiança:<ul class="md-ul">' + det + '</ul></div></div>';
-      }
-
-      if (d.feedback_closer) {
-        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Feedback para o closer</h2></header>' +
-          '<p class="c-sub">É este texto que o closer vê na tela dele, sem o resto do relatório.</p>' + md(d.feedback_closer) + '</section>';
-      }
+        '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor kpi-txt">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(rot(PERSONA_ROT, c.persona)) + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div></div>';
 
       var pend = d.pendencias || [];
+      var graves = pend.filter(function (x) { return x.severidade === 'alta'; });
+      if (graves.length) {
+        h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(graves.length) + ' pendência' + (graves.length > 1 ? 's graves' : ' grave') + ' nesta call.</b><ul class="md-ul">' +
+          graves.map(function (x) { return '<li>' + esc(x.texto || '') + '</li>'; }).join('') + '</ul></div></div>';
+      }
+
+      var partes = fatiarRelatorio(d.relatorio_md);
+      if (partes.length) {
+        h += '<div class="call-partes">' + partes.map(function (p, i) {
+          var aberto = (i === 0 || /feedback/i.test(p.titulo)) ? ' open' : '';
+          return '<details class="call-parte"' + aberto + '><summary><span class="cp-seta">›</span>' + esc(p.titulo) + '</summary>' +
+            '<div class="md">' + grifarSemLastro(md(p.corpo), conf) + '</div></details>';
+        }).join('') + '</div>';
+      } else if (d.relatorio_md) {
+        h += '<section class="bloco c-bloco"><div class="md">' + grifarSemLastro(md(d.relatorio_md), conf) + '</div></section>';
+      } else {
+        h += '<p class="painel-msg">Esta análise foi gravada sem o relatório.</p>';
+      }
+
       if (pend.length) {
-        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Pendências da call</h2></header><div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Gravidade</th><th>Tipo</th><th class="call-txt">O que é</th><th>Conferido</th></tr></thead><tbody>' +
+        h += '<details class="call-parte"><summary><span class="cp-seta">›</span>Pendências registradas pelo sistema</summary>' +
+          '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Gravidade</th><th>Tipo</th><th class="call-txt">O que é</th><th>Conferido</th></tr></thead><tbody>' +
           pend.map(function (x) {
             var cls = x.severidade === 'alta' ? 's-ruim' : (x.severidade === 'media' ? 's-ok' : '');
             return '<tr><td><span class="c-badge ' + cls + '">' + esc(x.severidade || '-') + '</span></td><td>' + esc(String(x.tipo || '').replace(/_/g, ' ')) + '</td><td class="call-txt">' + esc(x.texto || '') + '</td><td>' + esc(String(x.evidencia_status || '-').replace(/_/g, ' ')) + '</td></tr>';
-          }).join('') + '</tbody></table></div></section>';
+          }).join('') + '</tbody></table></div></details>';
       }
 
-      var notas = d.notas || [];
-      if (notas.length) {
-        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Notas por etapa</h2></header><div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Item</th><th>Etapa</th><th class="n">Peso</th><th class="n">Nota</th><th class="call-txt">Por quê</th></tr></thead><tbody>' +
-          notas.map(function (x) {
-            return '<tr><th>' + esc(String(x.item || '').replace(/_/g, ' ')) + '</th><td>' + esc(x.etapa || '-') + '</td><td class="n">' + int(x.peso || 0) + '</td>' +
-              '<td class="n"><span class="c-badge ' + corNota(x.nota) + '">' + (x.avaliado === false ? 'não avaliado' : nota1(x.nota)) + '</span></td><td class="call-txt">' + esc(x.comentario || '') + '</td></tr>';
-          }).join('') + '</tbody></table></div></section>';
-      }
-
-      var treinos = d.treinos || [];
-      if (treinos.length) {
-        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>O que treinar</h2></header><div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th class="n">#</th><th class="call-txt">Habilidade</th><th>Etapa</th><th class="quebra">Aula</th><th class="call-txt">Exercício</th></tr></thead><tbody>' +
-          treinos.map(function (x) {
-            return '<tr><td class="n">' + int(x.prioridade || 0) + '</td><td class="call-txt"><b>' + esc(x.habilidade || '') + '</b></td><td>' + esc(x.etapa || '-') + '</td><td class="quebra">' + esc(x.aula || '-') + '</td><td class="call-txt">' + esc(x.exercicio || '') + '</td></tr>';
-          }).join('') + '</tbody></table></div>' + (d.manter ? '<p class="c-sub"><b>Manter:</b> ' + esc(d.manter) + '</p>' : '') + '</section>';
-      }
-
-      if (d.relatorio_md) {
-        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Relatório completo</h2></header><div class="md">' + md(d.relatorio_md) + '</div></section>';
-      }
-
-      h += '<p class="c-sub">Analisado pela rubrica ' + esc(c.prompt_versao || '?') + ', modelo ' + esc(c.modelo || '?') + '.</p>';
+      var sl = Number(c.citacoes_nao_encontradas) || 0;
+      h += '<p class="c-sub nota-rodape">Analisado pela rubrica ' + esc(c.prompt_versao || '?') + ', modelo ' + esc(c.modelo || '?') + '. ' +
+        (c.citacoes_total ? int(c.citacoes_total) + ' citação' + (c.citacoes_total > 1 ? 'ões conferidas' : ' conferida') + ' contra a transcrição' +
+          (sl ? ', <b>' + int(sl) + ' sem confirmação</b> (grifado no texto).' : ', todas confirmadas.') : 'Sem conferência de citação nesta versão.') + '</p>';
 
       $('painel').innerHTML = h;
       var v = $('voltar-calls');
       if (v) v.addEventListener('click', function () { callAberta = null; telaCalls(); });
     }).catch(painelErro);
   }
+
 
   // ---------- telas dos SDRs / pré-vendas (doc 34) ----------
   // Fonte: função sdr_dia() (migration 0018), que lê vw_negocios (espelho do Pipedrive). Sem meta por enquanto.
