@@ -811,3 +811,8 @@ h4.md-h, h5.md-h { font-size: 16px; }
 .md .tabela-rolagem { margin: 10px 0 16px; }
 .call-linha td { vertical-align: middle; }
 .call-linha:hover { background: var(--linen); }
+/* colunas de texto corrido: quebram em vez de empurrar a tabela para fora */
+.tabela .call-txt { white-space: normal; min-width: 220px; line-height: 1.45; }
+.c-bloco .tabela td, .c-bloco .tabela th { vertical-align: top; }
+.c-bloco .tabela td.n, .c-bloco .tabela th.n { font-variant-numeric: tabular-nums; }
+.md .tabela td { white-space: normal; line-height: 1.45; }

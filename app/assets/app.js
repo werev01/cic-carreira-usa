@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17a';
+  var BUILD = '2026-12-17b';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1282,17 +1282,17 @@
           ? ' <span class="c-badge s-ruim" title="A IA citou trechos que não foram encontrados na transcrição">' + int(c.citacoes_nao_encontradas) + ' sem lastro</span>' : '';
         return '<tr class="call-linha" data-id="' + c.id + '">' +
           '<td>' + esc(c.data_call || '-') + '</td>' +
-          '<td><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b>' + alerta + '</td>' +
+          '<td class="quebra"><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b>' + alerta + '</td>' +
           '<td>' + esc(c.closer_nome || '-') + '</td>' +
-          '<td><span class="c-badge ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>' +
+          '<td class="n"><span class="c-badge ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>' +
             (Number(c.pesos_avaliados) && Number(c.pesos_avaliados) < 100 ? ' <small>base ' + int(c.pesos_avaliados) + '</small>' : '') + '</td>' +
           '<td>' + esc(rot(RESULTADO_ROT, c.resultado)) + '</td>' +
           '<td>' + esc(rot(PERSONA_ROT, c.persona)) + '</td>' +
-          '<td>' + (Number(c.pendencias_altas) ? '<span class="c-badge s-ruim">' + int(c.pendencias_altas) + ' grave' + (c.pendencias_altas > 1 ? 's' : '') + '</span>' : int(c.pendencias || 0)) + '</td>' +
+          '<td class="n">' + (Number(c.pendencias_altas) ? '<span class="c-badge s-ruim">' + int(c.pendencias_altas) + ' grave' + (c.pendencias_altas > 1 ? 's' : '') + '</span>' : int(c.pendencias || 0)) + '</td>' +
           '<td><button class="btn-secundario btn-call" data-id="' + c.id + '">Abrir</button></td></tr>';
       }).join('');
 
-      h += '<div class="tabela-rolagem"><table class="tabela matriz"><thead><tr><th>Data</th><th>Lead</th><th>Closer</th><th>Nota</th><th>Resultado</th><th>Persona</th><th>Pendências</th><th></th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
+      h += '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Data</th><th>Lead</th><th>Closer</th><th class="n">Nota</th><th>Resultado</th><th>Persona</th><th class="n">Pendências</th><th></th></tr></thead><tbody>' + corpo + '</tbody></table></div>';
 
       $('painel').innerHTML = h;
       var f = $('f-call-closer');
@@ -1334,27 +1334,27 @@
 
       var pend = d.pendencias || [];
       if (pend.length) {
-        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Pendências da call</h2></header><div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Gravidade</th><th>Tipo</th><th>O que é</th><th>Conferido</th></tr></thead><tbody>' +
+        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Pendências da call</h2></header><div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Gravidade</th><th>Tipo</th><th class="call-txt">O que é</th><th>Conferido</th></tr></thead><tbody>' +
           pend.map(function (x) {
             var cls = x.severidade === 'alta' ? 's-ruim' : (x.severidade === 'media' ? 's-ok' : '');
-            return '<tr><td><span class="c-badge ' + cls + '">' + esc(x.severidade || '-') + '</span></td><td>' + esc(String(x.tipo || '').replace(/_/g, ' ')) + '</td><td>' + esc(x.texto || '') + '</td><td>' + esc(String(x.evidencia_status || '-').replace(/_/g, ' ')) + '</td></tr>';
+            return '<tr><td><span class="c-badge ' + cls + '">' + esc(x.severidade || '-') + '</span></td><td>' + esc(String(x.tipo || '').replace(/_/g, ' ')) + '</td><td class="call-txt">' + esc(x.texto || '') + '</td><td>' + esc(String(x.evidencia_status || '-').replace(/_/g, ' ')) + '</td></tr>';
           }).join('') + '</tbody></table></div></section>';
       }
 
       var notas = d.notas || [];
       if (notas.length) {
-        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Notas por etapa</h2></header><div class="tabela-rolagem"><table class="tabela matriz"><thead><tr><th>Item</th><th>Etapa</th><th>Peso</th><th>Nota</th><th>Por quê</th></tr></thead><tbody>' +
+        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Notas por etapa</h2></header><div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Item</th><th>Etapa</th><th class="n">Peso</th><th class="n">Nota</th><th class="call-txt">Por quê</th></tr></thead><tbody>' +
           notas.map(function (x) {
-            return '<tr><th>' + esc(String(x.item || '').replace(/_/g, ' ')) + '</th><td>' + esc(x.etapa || '-') + '</td><td>' + int(x.peso || 0) + '</td>' +
-              '<td><span class="c-badge ' + corNota(x.nota) + '">' + (x.avaliado === false ? 'não avaliado' : nota1(x.nota)) + '</span></td><td>' + esc(x.comentario || '') + '</td></tr>';
+            return '<tr><th>' + esc(String(x.item || '').replace(/_/g, ' ')) + '</th><td>' + esc(x.etapa || '-') + '</td><td class="n">' + int(x.peso || 0) + '</td>' +
+              '<td class="n"><span class="c-badge ' + corNota(x.nota) + '">' + (x.avaliado === false ? 'não avaliado' : nota1(x.nota)) + '</span></td><td class="call-txt">' + esc(x.comentario || '') + '</td></tr>';
           }).join('') + '</tbody></table></div></section>';
       }
 
       var treinos = d.treinos || [];
       if (treinos.length) {
-        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>O que treinar</h2></header><div class="tabela-rolagem"><table class="tabela"><thead><tr><th>#</th><th>Habilidade</th><th>Etapa</th><th>Aula</th><th>Exercício</th></tr></thead><tbody>' +
+        h += '<section class="bloco c-bloco"><header class="h-sec"><h2>O que treinar</h2></header><div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th class="n">#</th><th class="call-txt">Habilidade</th><th>Etapa</th><th class="quebra">Aula</th><th class="call-txt">Exercício</th></tr></thead><tbody>' +
           treinos.map(function (x) {
-            return '<tr><td>' + int(x.prioridade || 0) + '</td><td><b>' + esc(x.habilidade || '') + '</b></td><td>' + esc(x.etapa || '-') + '</td><td>' + esc(x.aula || '-') + '</td><td>' + esc(x.exercicio || '') + '</td></tr>';
+            return '<tr><td class="n">' + int(x.prioridade || 0) + '</td><td class="call-txt"><b>' + esc(x.habilidade || '') + '</b></td><td>' + esc(x.etapa || '-') + '</td><td class="quebra">' + esc(x.aula || '-') + '</td><td class="call-txt">' + esc(x.exercicio || '') + '</td></tr>';
           }).join('') + '</tbody></table></div>' + (d.manter ? '<p class="c-sub"><b>Manter:</b> ' + esc(d.manter) + '</p>' : '') + '</section>';
       }
 
