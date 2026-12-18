@@ -205,8 +205,8 @@
       q(sb.rpc('sdr_ligacoes_dia')).catch(function () { return []; }),
       q(sb.from('vw_negocios').select('id,titulo,pipeline_id,stage_id,status,valor,add_time,won_time,lost_time,lost_reason,reuniao_realizada,data_agendamento,data_reuniao,vendedor_reuniao,pre_vendas_reuniao').limit(20000)),
       q(sb.from('vw_qualidade').select('negocio_id,titulo,quando,detalhe').eq('alerta', 'reuniao_sem_marcacao').limit(2000)),
-      q(sb.from('vw_kpi_dia').select('dia,agendadas,realizadas,opp,vendas').gte('dia', ini).lte('dia', fim).limit(20000)),
-      q(sb.from('vw_calls').select('*').gte('data_call', ini).order('data_call', { ascending: false }).limit(2000)).catch(function () { return []; })
+      q(sb.from('vw_calls').select('*').gte('data_call', ini).order('data_call', { ascending: false }).limit(2000)).catch(function () { return []; }),
+      Promise.all(periodosBase(hoje0).map(function (p) { return q(sb.rpc('closer_periodo', { p_ini: p[0], p_fim: p[1] })).then(function (rows) { return [p[0] + '|' + p[1], rows]; }); }))
     ]).then(function (rr) {
       var d = { em: Date.now(), cfg: { fuso: 'America/Sao_Paulo' }, naoUteis: [], ini: ini, fim: fim };
       rr[0].forEach(function (c) { d.cfg[c.chave] = c.valor; });
@@ -222,9 +222,9 @@
       d.lig = {}; rr[6].forEach(function (r) { var k = String(r.opcao_id); (d.lig[k] = d.lig[k] || []).push(r); });
       d.neg = rr[7];
       d.qual = rr[8];
-      d.kpi = rr[9];
-      var versoes = rr[10].map(function (c) { return c.prompt_versao; }).filter(Boolean).sort().reverse();
-      d.calls = rr[10].filter(function (c) { return !versoes.length || c.prompt_versao === versoes[0]; });
+      d.kpi = null; d.perRows = rr[10];
+      var versoes = rr[9].map(function (c) { return c.prompt_versao; }).filter(Boolean).sort().reverse();
+      d.calls = rr[9].filter(function (c) { return !versoes.length || c.prompt_versao === versoes[0]; });
       d.ehCloser = {}; d.closers.forEach(function (c) { d.ehCloser[c.id] = c; });
       d.ehSdr = {}; d.sdrs.forEach(function (s) { d.ehSdr[s.id] = s; });
       // dias na etapa dos negócios abertos nas etapas finais
@@ -234,13 +234,11 @@
       var notasP = d.calls.length ? q(sb.from('call_notas').select('analise_id,item,etapa,nota,peso,avaliado').in('analise_id', d.calls.map(function (c) { return c.id; })).limit(20000)) : Promise.resolve([]);
       var treinosP = d.calls.length ? q(sb.from('call_treinos').select('analise_id,prioridade,habilidade,etapa,aula').in('analise_id', d.calls.map(function (c) { return c.id; })).limit(20000)) : Promise.resolve([]);
       var evP = ids.length ? q(sb.from('pipedrive_eventos').select('negocio_id,valor_novo,ocorrido_em').eq('tipo', 'etapa').in('negocio_id', ids).limit(20000)) : Promise.resolve([]);
-      // metas e comissão pelos mesmos períodos da tela Closers (função closer_periodo)
-      var pers = periodosBase(d.hoje), perP = Promise.all(pers.map(function (p) { return q(sb.rpc('closer_periodo', { p_ini: p[0], p_fim: p[1] })).then(function (rows) { return [p[0] + '|' + p[1], rows]; }); }));
-      return Promise.all([notasP, treinosP, evP, perP]).then(function (r2) {
+      return Promise.all([notasP, treinosP, evP]).then(function (r2) {
         d.notas = r2[0]; d.treinos = r2[1];
         var ult = {}; r2[2].forEach(function (e) { var k = e.negocio_id; if (String(e.valor_novo) !== String((d.abertosFinais.filter(function (n) { return n.id === k; })[0] || {}).stage_id)) return; if (!ult[k] || e.ocorrido_em > ult[k]) ult[k] = e.ocorrido_em; });
         d.abertosFinais.forEach(function (n) { var desde = diaLocal(ult[n.id] || n.add_time); n.dias_etapa = desde ? Math.max(0, uteis(soma(desde, 1), d.hoje).length) : null; });
-        d.per = {}; r2[3].forEach(function (x) { var m = {}; x[1].forEach(function (r) { if (r.opcao_id != null) m[String(r.opcao_id)] = r; }); d.per[x[0]] = m; });
+        d.per = {}; d.perRows.forEach(function (x) { var m = {}; x[1].forEach(function (r) { if (r.opcao_id != null) m[String(r.opcao_id)] = r; }); d.per[x[0]] = m; });
         carregando = null;
         return d;
       });
@@ -250,7 +248,7 @@
   // períodos que as telas usam: mês atual e anterior, semana atual e as 3 anteriores
   function periodosBase(hoje) {
     var m0 = hoje.slice(0, 8) + '01', m1 = soma(m0, -1).slice(0, 8) + '01', s = semanaDe(hoje), out = [[m0, fimDoMes(m0)], [m1, fimDoMes(m1)]];
-    for (var i = 0; i < 4; i++) out.push([soma(s[0], -7 * i), soma(s[1], -7 * i)]);
+    for (var i = 0; i < 3; i++) out.push([soma(s[0], -7 * i), soma(s[1], -7 * i)]);
     return out;
   }
 
@@ -378,6 +376,12 @@
   /* ======================================================================
      WEEKLY
      ====================================================================== */
+  var kpiCarregando = null;
+  function carregarKpi() {
+    if (D.kpi || kpiCarregando) return;
+    kpiCarregando = q(sb.from('vw_kpi_dia').select('dia,agendadas,opp').gte('dia', D.ini).lte('dia', D.fim).limit(20000))
+      .then(function (r) { D.kpi = r; kpiCarregando = null; desenhar(); }, function () { D.kpi = []; kpiCarregando = null; desenhar(); });
+  }
   function vWeekly() {
     var tipo = ST.wtipo, p = periodo(tipo, ST.wini || iniPadrao(tipo));
     var h = '<div class="painel-cabeca">' + filtroVer(tipo, p.ini, 'setWT', 'setWQ') + '<p class="periodo">' + p.cab + '</p></div>';
@@ -385,10 +389,11 @@
     var ms = metasCloser(T, p.du, p.dd, A, tipo === 'semana' ? 'vs. semana anterior' : 'vs. mês anterior', !p.atual);
     h += resumoRitmo(ms, !p.atual) + '<div class="c-metas p-2">' + ms.map(metaHtml).join('') + '</div>';
     if (tipo === 'mes') return h + weeklyMes(p);
-    var kp = function (i0, i1) { var r = { ag: 0, opp: 0 }; D.kpi.forEach(function (k) { if (k.dia >= i0 && k.dia <= i1) { r.ag += N(k.agendadas); r.opp += N(k.opp); } }); return r; };
+    if (!D.kpi) carregarKpi();
+    var kp = function (i0, i1) { var r = { ag: 0, opp: 0 }; if (!D.kpi) return { ag: null, opp: null }; D.kpi.forEach(function (k) { if (k.dia >= i0 && k.dia <= i1) { r.ag += N(k.agendadas); r.opp += N(k.opp); } }); return r; };
     var ka = kp(p.ini, p.ate), kb = kp(aa[0], aa[1]);
     var A2 = A || timePer(aa[0], aa[1]), FU = [['Calls agendadas', ka.ag, kb.ag], ['Calls realizadas', T.calls, A2.calls], ['Oportunidades (OPP)', ka.opp, kb.opp], ['Vendas', T.vendas, A2.vendas]];
-    var fl = FU.map(function (r, i) { var pa = i && FU[i - 1][1] ? r[1] / FU[i - 1][1] : null, pb = i && FU[i - 1][2] ? r[2] / FU[i - 1][2] : null; return '<tr><th>' + r[0] + '</th><td>' + int(r[1]) + '</td><td>' + int(r[2]) + '</td><td>' + (pa == null ? '-' : pct(pa) + (pb != null ? ' ' + hvar((pa - pb) * 100, function (v) { return nf1.format(v) + ' p.p.'; }) : '')) + '</td></tr>'; });
+    var fl = FU.map(function (r, i) { var pa = i && FU[i - 1][1] && r[1] != null ? r[1] / FU[i - 1][1] : null, pb = i && FU[i - 1][2] && r[2] != null ? r[2] / FU[i - 1][2] : null; return '<tr><th>' + r[0] + '</th><td>' + int(r[1]) + '</td><td>' + int(r[2]) + '</td><td>' + (pa == null ? '-' : pct(pa) + (pb != null ? ' ' + hvar((pa - pb) * 100, function (v) { return nf1.format(v) + ' p.p.'; }) : '')) + '</td></tr>'; });
     var perd = {}, nperd = 0;
     D.neg.forEach(function (n) { var dl = n.status === 'lost' ? diaLocal(n.lost_time) : null; if (dl && dl >= p.ini && dl <= p.ate && String(n.lost_reason || '').indexOf(OPC.perdaCloser) === 0) { var k = String(n.lost_reason).replace(OPC.perdaCloser, '').trim(); perd[k] = (perd[k] || 0) + 1; nperd++; } });
     var MP = Object.keys(perd).map(function (k) { return [k, perd[k]]; }).sort(function (x, y) { return y[1] - x[1]; });
