@@ -23,7 +23,13 @@
     realizada: { sim: 72, nao: 73, noshow: 74 },
     diasParado: 5,                   // dias úteis na etapa para contar como parado
     metaAgendamentosDiaTime: 20,     // meta do time (report do Slack, doc 36); SDR ainda sem meta individual
-    perdaCloser: '[closer]'          // prefixo do motivo de perda das perdas depois da call
+    perdaCloser: '[closer]',         // prefixo do motivo de perda das perdas depois da call
+    // atividades do Pipedrive (tabela pipedrive_atividades, sincronizada a cada 10 min)
+    usuarioSdr: { 339: 29053334, 120: 29018607 },   // opcao_id do SDR -> usuário do Pipedrive (closers vêm da tabela closers)
+    tiposReuniao: ['reuniao_realizada', 'meeting', '2_call', 'prazo', 'noshow'],   // não são follow-up
+    tiposCall: ['reuniao_realizada', 'meeting', '2_call'],                          // dão o horário da call do dia
+    rotAtividade: { task: 'Tarefa', investigacao_de_perfil: 'Investigação de perfil', call: 'Ligação', ligacao_wpp: 'Ligação WhatsApp', ligacao_atendida__qualific: 'Ligação atendida', deadline: 'WhatsApp', social_selling: 'Social Selling', email: 'E-mail', lunch: 'Follow-up', pagar: 'Pagar', justcall_sms: 'SMS' },
+    minSessoesDia: 4                 // RCF do closer: mínimo de sessões estratégicas por dia
   };
 
   var TELAS_PP = {
@@ -206,7 +212,10 @@
       q(sb.from('vw_negocios').select('id,titulo,pipeline_id,stage_id,status,valor,add_time,won_time,lost_time,lost_reason,reuniao_realizada,data_agendamento,data_reuniao,vendedor_reuniao,pre_vendas_reuniao').limit(20000)),
       q(sb.from('vw_qualidade').select('negocio_id,titulo,quando,detalhe').eq('alerta', 'reuniao_sem_marcacao').limit(2000)),
       q(sb.from('vw_calls').select('*').gte('data_call', ini).order('data_call', { ascending: false }).limit(2000)).catch(function () { return []; }),
-      Promise.all(periodosBase(hoje0).map(function (p) { return q(sb.rpc('closer_periodo', { p_ini: p[0], p_fim: p[1] })).then(function (rows) { return [p[0] + '|' + p[1], rows]; }); }))
+      Promise.all(periodosBase(hoje0).map(function (p) { return q(sb.rpc('closer_periodo', { p_ini: p[0], p_fim: p[1] })).then(function (rows) { return [p[0] + '|' + p[1], rows]; }); })),
+      q(sb.from('vw_atividades').select('id,tipo,assunto,negocio_id,owner_id,closer_opcao,data,inicio_em,hora_brt,data_brt,feita,meet_url,lead').or('feita.eq.false,data.gte.' + soma(hoje0, -3)).limit(10000)).catch(function () { return []; }),
+      q(sb.from('pessoas_checklist').select('pessoa_opcao,item').eq('dia', hoje0)).catch(function () { return []; }),
+      q(sb.from('pessoas_combinados').select('id,pessoa_opcao,texto,feito,feito_em,criado_em').is('excluido_em', null).order('criado_em')).catch(function () { return []; })
     ]).then(function (rr) {
       var d = { em: Date.now(), cfg: { fuso: 'America/Sao_Paulo' }, naoUteis: [], ini: ini, fim: fim };
       rr[0].forEach(function (c) { d.cfg[c.chave] = c.valor; });
@@ -223,6 +232,10 @@
       d.neg = rr[7];
       d.qual = rr[8];
       d.kpi = null; d.perRows = rr[10];
+      d.ativ = rr[11]; d.agendaNeg = {};
+      d.ativ.forEach(function (a) { if (OPC.tiposCall.indexOf(a.tipo) < 0 || !a.negocio_id || (a.data_brt || a.data) !== hoje0) return; var x = d.agendaNeg[a.negocio_id]; if (!x || (a.inicio_em || '9') < (x.inicio_em || '9')) d.agendaNeg[a.negocio_id] = a; });
+      d.check = {}; rr[12].forEach(function (c) { d.check[c.pessoa_opcao + '|' + c.item] = true; });
+      d.comb = rr[13];
       var versoes = rr[9].map(function (c) { return c.prompt_versao; }).filter(Boolean).sort().reverse();
       d.calls = rr[9].filter(function (c) { return !versoes.length || c.prompt_versao === versoes[0]; });
       d.ehCloser = {}; d.closers.forEach(function (c) { d.ehCloser[c.id] = c; });
@@ -301,7 +314,7 @@
   function metaSemanalCloser(id) { var m0 = D.hoje.slice(0, 8) + '01', l = linhaPer(id, m0, fimDoMes(m0)); if (!l) return { calls: null, fat: null }; var du = N(l.dias_uteis) || uteis(m0, fimDoMes(m0)).length; return { calls: l.meta_calls == null ? null : N(l.meta_calls) / du * 5, fat: l.meta_faturamento == null ? null : N(l.meta_faturamento) / du * 5 }; }
 
   /* ---------- pendências e pipeline (Pipedrive, pelo espelho do banco) ---------- */
-  var PEND_CAT = { marcar: ['Reuniões passadas sem marcação de realizada', 's-ruim'], semcloser: ['Vendas sem closer válido', 's-ruim'], parado: ['Negócios parados depois da call', 's-ok'], noshow: ['No-show para reagendar', 's-ok'], entrada: ['Leads de ontem ainda na Entrada', 's-ok'] };
+  var PEND_CAT = { marcar: ['Reuniões passadas sem marcação de realizada', 's-ruim'], semcloser: ['Vendas sem closer válido', 's-ruim'], parado: ['Negócios parados depois da call', 's-ok'], noshow: ['No-show para reagendar', 's-ok'], entrada: ['Leads de ontem ainda na Entrada', 's-ok'], fup: ['Follow-ups vencidos no Pipedrive', 's-ok'] };
   function pendencias() {
     if (D.pend) return D.pend;
     var out = [], negPor = {}; D.neg.forEach(function (n) { negPor[n.id] = n; });
@@ -313,12 +326,20 @@
       if (n.status === 'open' && OPC.etapas.entrada.indexOf(n.stage_id) >= 0) { var da = diaLocal(n.add_time); if (da >= utilAntes(D.hoje) && da < D.hoje) out.push(['entrada', 'cad:sdr', n.id, n.titulo, 'entrou ' + ddmm(da)]); }
     });
     D.abertosFinais.forEach(function (n) { if (OPC.etapas.contrato.indexOf(n.stage_id) < 0 && n.dias_etapa != null && n.dias_etapa > OPC.diasParado) out.push(['parado', n.vendedor_reuniao || '', n.id, n.titulo, n.dias_etapa + ' dias úteis em ' + (OPC.nomeEtapa[n.stage_id] || 'etapa')]); });
+    // atividades abertas com data passada (tudo que não é reunião), de closers e SDRs
+    var sdrDoUsuario = {}; Object.keys(OPC.usuarioSdr).forEach(function (k) { sdrDoUsuario[OPC.usuarioSdr[k]] = k; });
+    (D.ativ || []).forEach(function (a) {
+      if (a.feita || OPC.tiposReuniao.indexOf(a.tipo) >= 0) return;
+      var dia = a.data_brt || a.data, dono = a.closer_opcao != null ? String(a.closer_opcao) : sdrDoUsuario[a.owner_id];
+      if (!dia || dia >= D.hoje || !dono || !(D.ehCloser[dono] || D.ehSdr[dono])) return;
+      out.push(['fup', dono, a.negocio_id, a.lead || a.assunto, (OPC.rotAtividade[a.tipo] || rot({}, a.tipo)) + ' · venceu ' + ddmm(dia)]);
+    });
     D.pend = out; return out;
   }
   function donoDe(p) { if (p[1] === 'cad:sdr') return 'SDR'; return D.ehCloser[p[1]] ? D.ehCloser[p[1]].curto : (D.ehSdr[p[1]] ? D.ehSdr[p[1]].curto : (D.nomeSdr[p[1]] || '')); }
   function daPessoa(p, id) { if (p[1] === 'cad:sdr') return D.ehSdr[id] && D.ehSdr[id].cad === 'sdr'; return p[1] === id; }
   function pendGrupos(filtro, comQuem) {
-    return ['marcar', 'semcloser', 'parado', 'noshow', 'entrada'].map(function (cat) {
+    return ['marcar', 'semcloser', 'parado', 'fup', 'noshow', 'entrada'].map(function (cat) {
       var its = pendencias().filter(function (p) { return p[0] === cat && filtro(p); });
       if (!its.length) return null;
       var por = {}; its.forEach(function (p) { var k = donoDe(p) || 'Sem dono'; por[k] = (por[k] || 0) + 1; });
@@ -327,6 +348,11 @@
       return { titulo: PEND_CAT[cat][0], cels: cels, filhos: its.map(function (p) { var f = [lk(p[2], p[3]) + ' <small style="color:var(--texto-2)">' + (comQuem && donoDe(p) && cat !== 'semcloser' ? esc(donoDe(p)) + ' · ' : '') + esc(p[4]) + '</small>', '']; if (comQuem) f.push(''); return f; }) };
     }).filter(Boolean);
   }
+  function agCall(n) { return (D.agendaNeg || {})[n.id] || null; }
+  function horaCall(n) { var a = agCall(n); return a && a.hora_brt ? a.hora_brt : null; }
+  function porHora(a, b) { var x = horaCall(a) || '99', y = horaCall(b) || '99'; return x < y ? -1 : (x > y ? 1 : 0); }
+  function celHora(n) { var h = horaCall(n); return '<td class="n">' + (h ? '<b style="font-weight:500">' + h + '</b>' : '<span style="color:var(--texto-2)">-</span>') + '</td>'; }
+  function celMeet(n) { var a = agCall(n); return '<td>' + (a && a.meet_url ? '<a class="lk" href="' + esc(a.meet_url) + '" target="_blank" rel="noopener" title="Abre a sala do Meet">Entrar</a>' : '<span style="color:var(--texto-2)">-</span>') + '</td>'; }
   function callsDoDia(dia, filtro) { return D.neg.filter(function (n) { return n.data_reuniao === dia && filtro(n); }); }
   function sitCall(n) { if (n.reuniao_realizada === OPC.realizada.sim) return '<span class="c-badge s-bom">realizada</span>'; if (n.reuniao_realizada === OPC.realizada.noshow) return '<span class="c-badge s-ruim">no-show</span>'; if (n.status === 'lost') return '<span class="tag">perdido</span>'; return '<span class="tag">agendada</span>'; }
 
@@ -367,8 +393,8 @@
     })) : '<p class="p-par" style="margin:0">Nenhum negócio de closer encerrado ontem.</p>');
     var hj = callsDoDia(D.hoje, function (n) { return D.ehCloser[n.vendedor_reuniao]; }), feitas = hj.filter(function (n) { return n.reuniao_realizada === OPC.realizada.sim; }).length;
     var mdCt = mdC != null ? Math.round(mdC) : null;
-    h += secao('Calls de hoje', hj.length + (hj.length === 1 ? ' call na agenda' : ' calls na agenda') + ' · ' + feitas + (feitas === 1 ? ' realizada' : ' realizadas') + (mdCt ? ' · meta do dia do time: ' + mdCt : ''), hj.length ? tabela('lista p-fixa', C(['Closer', 'Lead', 'Situação', 'Agendado por']), hj.sort(function (x, y) { return D.ehCloser[x.vendedor_reuniao].nome < D.ehCloser[y.vendedor_reuniao].nome ? -1 : 1; }).map(function (n) {
-      return '<tr><td>' + esc(D.ehCloser[n.vendedor_reuniao].nome) + '</td><td>' + lk(n.id, n.titulo) + '</td><td>' + sitCall(n) + '</td><td>' + esc(D.nomeSdr[n.pre_vendas_reuniao] || '-') + '</td></tr>';
+    h += secao('Calls de hoje', hj.length + (hj.length === 1 ? ' call na agenda' : ' calls na agenda') + ' · ' + feitas + (feitas === 1 ? ' realizada' : ' realizadas') + (mdCt ? ' · meta do dia do time: ' + mdCt : ''), hj.length ? tabela('lista p-fixa', C([['Horário', 'n'], 'Closer', 'Lead', 'Situação', 'Agendado por']), hj.sort(function (x, y) { return porHora(x, y) || (D.ehCloser[x.vendedor_reuniao].nome < D.ehCloser[y.vendedor_reuniao].nome ? -1 : 1); }).map(function (n) {
+      return '<tr>' + celHora(n) + '<td>' + esc(D.ehCloser[n.vendedor_reuniao].nome) + '</td><td>' + lk(n.id, n.titulo) + '</td><td>' + sitCall(n) + '</td><td>' + esc(D.nomeSdr[n.pre_vendas_reuniao] || '-') + '</td></tr>';
     })) : '<p class="p-par" style="margin:0">Nenhuma call marcada para hoje.</p>');
     return h;
   }
@@ -479,7 +505,7 @@
         if (an.treinos.length) mi += '<h3 class="c-sub">O que treinar</h3>' + tabela('lista', C([['#', 'n'], ['Habilidade', 'call-txt'], ['Etapa'], ['Aula'], ['Calls em que apareceu', 'n']]), an.treinos.slice(0, 5).map(function (x, i) { return '<tr><td class="n">' + (i + 1) + '</td><td class="call-txt"><b style="font-weight:500">' + esc(x.h) + '</b></td><td>' + esc(rot(ITEM_ROT, x.etapa)) + '</td><td>' + esc(x.aula || '-') + '</td><td class="n">' + x.n + '</td></tr>'; }));
         mi += '<h3 class="c-sub">Calls analisadas no mês</h3>' + tabela('lista p-fixa p-calls', C([['Data'], ['Lead'], ['Nota'], ['Resultado'], ['Pendências'], ['']]), an.cs.map(function (c) { return linhaCall(c, true); }));
       }
-      return h + secao('Análise das calls', '', mi);
+      return h + combinadosHtml(id) + secao('Análise das calls', '', mi);
     }
     var s = D.ehSdr[id], soc = s.cad === 'social', t = sdPer(id, p.ini, p.ate), ja = t.ag - t.fu, nomeAg = soc ? 'Oportunidades' : 'Agendamentos';
     h += '<div class="kpis">' + kpi(nomeAg + ' no mês', int(t.ag), 'sem meta individual definida') + kpi('Show', int(t.re) + (ja ? ' <small>de ' + ja + '</small>' : ''), 'das reuniões que já deviam ter acontecido') + kpi('No-show', int(t.ns), int(t.fu) + ' ainda a acontecer') + kpi('Show-up', ja ? pct(t.re / ja) : '-', 'show ÷ reuniões que já deviam ter acontecido') + '</div>';
@@ -492,7 +518,7 @@
     var ws4 = ultSemanas(4), ps4 = periodo('semana', ws4[3][0]), vals = ws4.map(function (w) { return s.entrou && w[1] < s.entrou ? null : sdPer(id, w[0], w[1] < D.hoje ? w[1] : D.hoje).ag; });
     h += '<div class="c-graficos">' + graf(nomeAg + ' nas últimas 4 semanas', '', semanasHtml(vals, ws4.map(function (w) { return 'S' + numSemana(w[0]); }), null, false, ps4.dd ? vals[3] / ps4.dd * ps4.du : null)) +
       graf(nomeAg + ' por semana', '', tabela('matriz c-tabela p-fixa', C(['Semana', nomeAg, 'Show', 'No-show', 'A acontecer']), ws4.map(function (w) { var x = sdPer(id, w[0], w[1]); return '<tr><th>S' + numSemana(w[0]) + '</th><td>' + x.ag + '</td><td>' + x.re + '</td><td>' + x.ns + '</td><td>' + x.fu + '</td></tr>'; }))) + '</div>';
-    return h;
+    return h + combinadosHtml(id);
   }
 
   /* ======================================================================
@@ -600,15 +626,46 @@
       if (ct.length) item('Dinheiro perto de fechar', ct.length + pl(ct.length, ' negócio', ' negócios') + ' em Contrato, somando ' + usd0(ct.reduce(function (a, n) { return a + N(n.valor); }, 0)) + '.', 's-bom', ct.map(function (n) { return [n.id, n.titulo, 'Contrato há ' + (n.dias_etapa == null ? '-' : n.dias_etapa) + ' dias úteis · ' + usd0(N(n.valor))]; }));
       var mc = minhas('marcar'); if (mc.length) item('Marcar como realizada', mc.length + pl(mc.length, ' reunião', ' reuniões') + ' sem marcação. Sem isso, não conta na sua meta.', 's-ruim', pe(mc));
       var pa = minhas('parado'); if (pa.length) item('Negócios parados', pa.length + pl(pa.length, ' negócio', ' negócios') + ' há mais de ' + OPC.diasParado + ' dias úteis na mesma etapa depois da call.', 's-ok', pe(pa));
+      var fu = minhas('fup'); if (fu.length) item('Follow-ups vencidos', fu.length + pl(fu.length, ' atividade', ' atividades') + ' com data passada e ainda não ' + pl(fu.length, 'concluída', 'concluídas') + ' no Pipedrive.', 's-ok', pe(fu));
       var ns = minhas('noshow'); if (ns.length) item('Reagendar no-show', ns.length + pl(ns.length, ' lead não apareceu', ' leads não apareceram') + ' na última semana.', 's-ok', pe(ns));
       var m0 = D.hoje.slice(0, 8) + '01', l = linhaPer(id, m0, fimDoMes(m0));
       if (l && l.prox_degrau && N(l.falta_prox_usd) > 0) { var tk = N(l.meta_ticket) || 2000, nv = Math.ceil(N(l.falta_prox_usd) / tk); item('Comissão', 'Mais ' + nv + pl(nv, ' venda', ' vendas') + ' no ticket de ' + usd0(tk) + ' e você passa de ' + esc(l.degrau || 'Abaixo do piso') + ' para ' + esc(l.prox_degrau) + '.', '', null); }
     } else {
+      var fu2 = minhas('fup'); if (fu2.length) item('Follow-ups vencidos', fu2.length + pl(fu2.length, ' atividade', ' atividades') + ' com data passada e ainda não ' + pl(fu2.length, 'concluída', 'concluídas') + ' no Pipedrive.', 's-ok', pe(fu2));
       var en = minhas('entrada'); if (en.length) item('Zerar a Entrada', en.length + ' leads de ontem ainda na Entrada. Quem responde primeiro agenda mais.', 's-ok', pe(en));
       var ns2 = minhas('noshow'); if (ns2.length) item('Reagendar no-show', ns2.length + pl(ns2.length, ' lead não apareceu', ' leads não apareceram') + ' e ainda não ' + pl(ns2.length, 'foi reagendado', 'foram reagendados') + '.', 's-ok', pe(ns2));
     }
     if (!g.length) return secao('O que fazer hoje', '', '<p class="p-par" style="margin:0">Nada pendente no Pipedrive agora.</p>');
     return secao('O que fazer hoje', '', camp(C([['O quê'], ['Itens', 'n']]), g, 'p-fixa p-acao p-fazer'));
+  }
+  /* checklist do dia (rotina diária da RCF): itens com fonte no Pipedrive se marcam sozinhos; os demais o gestor marca e fica gravado (pessoas_checklist) */
+  function autoCheck(id, fonte) {
+    var minhas = function (cat) { return pendencias().filter(function (p) { return p[0] === cat && daPessoa(p, id); }).length; };
+    if (fonte === 'Reunião Realizada marcada no Pipedrive') { var c = clPer(id, D.hoje, D.hoje).calls; return { ok: c >= OPC.minSessoesDia, txt: c + ' de ' + OPC.minSessoesDia + ' realizadas' }; }
+    if (fonte === 'Negócios e follow-ups concluídos no Pipedrive') { var a = minhas('fup'), b = minhas('marcar'); return { ok: !a && !b, txt: a || b ? (a ? a + ' follow-up' + (a > 1 ? 's' : '') + ' vencido' + (a > 1 ? 's' : '') : '') + (a && b ? ' · ' : '') + (b ? b + ' sem marcação' : '') : 'nada vencido' }; }
+    if (fonte === 'Atividades de follow-up concluídas no Pipedrive') { var f = minhas('fup'); return { ok: !f, txt: f ? f + ' vencido' + (f > 1 ? 's' : '') : 'nada vencido' }; }
+    if (fonte === 'Etapa Entrada zerada e nota nos agendados, vistas no Pipedrive') { var e = minhas('entrada'); return { ok: !e, txt: e ? e + ' na Entrada' : 'Entrada zerada' }; }
+    return null;   // sem regra automática: vira item manual
+  }
+  function checklistHtml(id, cad) {
+    var rotina = (CAD[cad] || { rotina: [] }).rotina.filter(function (x) { return x[1] === 'Diária'; }), feitos = 0;
+    var li = rotina.map(function (x) {
+      var au = x[2] ? autoCheck(id, x[2]) : null;
+      if (au) { if (au.ok) feitos++; return '<li><span class="p-check' + (au.ok ? '' : ' nao') + '">' + (au.ok ? '✓' : '○') + '</span><span class="p-txt">' + esc(x[0]) + ' <small style="color:var(--texto-2)">' + esc(au.txt) + '</small></span><span class="tag" title="' + esc(x[2]) + '">Automático</span></li>'; }
+      var ok = !!D.check[id + '|' + x[0]]; if (ok) feitos++;
+      return '<li><input type="checkbox"' + (ok ? ' checked' : '') + ' onchange="PP.marca(this,\'' + id + '\',\'' + cad + '\',' + JSON.stringify(x[0]).replace(/"/g, '&quot;') + ')"><span class="p-txt">' + esc(x[0]) + '</span></li>';
+    }).join('');
+    return secao('Checklist do dia <span class="p-conta p-conta-n">feitas ' + feitos + ' de ' + rotina.length + '</span>', '', '<ul class="p-lista">' + li + '</ul>');
+  }
+  function combinadosHtml(id) {
+    var lim = soma(D.hoje, -14), its = (D.comb || []).filter(function (c) { return String(c.pessoa_opcao) === id && (!c.feito || (diaLocal(c.feito_em) || D.hoje) >= lim); });
+    its.sort(function (a, b) { return (a.feito === b.feito ? 0 : (a.feito ? 1 : -1)) || (a.criado_em < b.criado_em ? -1 : 1); });
+    var abertos = its.filter(function (c) { return !c.feito; }).length;
+    var lista = its.length ? '<ul class="p-lista">' + its.map(function (c) {
+      return '<li><input type="checkbox"' + (c.feito ? ' checked' : '') + ' onchange="PP.combFeito(' + c.id + ',this.checked)"><span class="p-txt"' + (c.feito ? ' style="color:var(--texto-2);text-decoration:line-through"' : '') + '>' + esc(c.texto) + ' <small style="color:var(--texto-2);text-decoration:none">combinado em ' + ddmm(diaLocal(c.criado_em)) + '</small></span><button type="button" class="p-x" title="Excluir combinado" onclick="PP.combExcluir(' + c.id + ')">×</button></li>';
+    }).join('') + '</ul>' : '<p class="p-par" style="margin:0">Nenhum combinado em aberto.</p>';
+    return secao('Combinados' + (abertos ? ' <span class="p-conta p-conta-n">' + abertos + ' em aberto</span>' : ''), '', lista +
+      '<div class="p-novo"><input type="text" id="pp-comb-novo" placeholder="Novo combinado" onkeydown="if(event.key===\'Enter\')PP.combNovo(\'' + id + '\')"><button type="button" class="btn-secundario" onclick="PP.combNovo(\'' + id + '\')">Adicionar</button></div>');
   }
   function vDia(id) {
     var h = '', cl = D.ehCloser[id], m0 = D.hoje.slice(0, 8) + '01';
@@ -623,16 +680,16 @@
         kpi('Vendas hoje', int(x.vendas) + (mdV ? ' <small>de ' + nf0.format(Math.max(1, Math.round(mdV))) + '</small>' : ''), mdV ? 'conversão da meta sobre as calls do dia' : '') +
         kpi('Faturamento hoje', usd0(x.fat) + (mdF ? ' <small>de ' + nf0.format(mdF) + '</small>' : ''), mdF ? 'meta do mês ÷ ' + du + ' dias úteis' : '') + '</div>';
       h += fazerHtml(id);
-      h += secao('Calls de hoje', '', ag.length ? tabela('lista p-fixa', C(['Lead', 'Situação', 'Agendado por']), ag.map(function (n) { return '<tr><td>' + lk(n.id, n.titulo) + '</td><td>' + sitCall(n) + '</td><td>' + esc(D.nomeSdr[n.pre_vendas_reuniao] || '-') + '</td></tr>'; })) : '<p class="p-par" style="margin:0">Nenhuma call marcada para hoje.</p>');
-      return h;
+      h += secao('Calls de hoje', '', ag.length ? tabela('lista p-fixa', C([['Horário', 'n'], 'Lead', 'Situação', 'Meet', 'Agendado por']), ag.slice().sort(porHora).map(function (n) { return '<tr>' + celHora(n) + '<td>' + lk(n.id, n.titulo) + '</td><td>' + sitCall(n) + '</td>' + celMeet(n) + '<td>' + esc(D.nomeSdr[n.pre_vendas_reuniao] || '-') + '</td></tr>'; })) : '<p class="p-par" style="margin:0">Nenhuma call marcada para hoje.</p>');
+      return h + checklistHtml(id, 'closer');
     }
     var s = D.ehSdr[id], soc = s.cad === 'social', nomeAg = soc ? 'Oportunidades' : 'Agendamentos', ps = periodo('semana', semanaDe(D.hoje)[0]);
     var agh = sdPer(id, D.hoje, D.hoje).ag, w = sdPer(id, ps.ini, ps.ate).ag, pj = ps.dd ? Math.round(w / ps.dd * ps.du) : null;
     var mq = callsDoDia(D.hoje, function (n) { return n.pre_vendas_reuniao === id; });
     h += '<div class="kpis">' + kpi(nomeAg + ' hoje', int(agh), 'sem meta individual definida') + kpi(nomeAg + ' na semana', int(w), pj == null ? '' : 'no ritmo atual termina em <b>' + pj + '</b>') + kpi('Reuniões que marquei para hoje', int(mq.length), 'com os closers') + '</div>';
     h += fazerHtml(id);
-    h += secao('Reuniões que marquei para hoje', '', mq.length ? tabela('lista p-fixa', C(['Lead', 'Closer', 'Situação']), mq.map(function (n) { return '<tr><td>' + lk(n.id, n.titulo) + '</td><td>' + esc(D.ehCloser[n.vendedor_reuniao] ? D.ehCloser[n.vendedor_reuniao].nome : '-') + '</td><td>' + sitCall(n) + '</td></tr>'; })) : '<p class="p-par" style="margin:0">Nenhuma reunião marcada por você para hoje.</p>');
-    return h;
+    h += secao('Reuniões que marquei para hoje', '', mq.length ? tabela('lista p-fixa', C([['Horário', 'n'], 'Lead', 'Closer', 'Situação']), mq.slice().sort(porHora).map(function (n) { return '<tr>' + celHora(n) + '<td>' + lk(n.id, n.titulo) + '</td><td>' + esc(D.ehCloser[n.vendedor_reuniao] ? D.ehCloser[n.vendedor_reuniao].nome : '-') + '</td><td>' + sitCall(n) + '</td></tr>'; })) : '<p class="p-par" style="margin:0">Nenhuma reunião marcada por você para hoje.</p>');
+    return h + checklistHtml(id, s.cad);
   }
   function vDesemp(id) {
     var tipo = ST.dtipo, cl = D.ehCloser[id];
@@ -783,8 +840,42 @@
       irPara('p_colab'); window.scrollTo(0, 0);
       sb.rpc('call_detalhe', { p_id: aid }).then(function (r) { if (ST.callAberta !== aid) return; ST.callDet = r.error ? { erro: r.error.message } : (r.data || { erro: 'call não encontrada' }); desenhar(); });
     },
-    fechaCall: function () { ST.callAberta = null; ST.callDet = null; desenhar(); }
+    fechaCall: function () { ST.callAberta = null; ST.callDet = null; desenhar(); },
+    // checklist do dia: marcar grava uma linha, desmarcar apaga a linha do dia
+    marca: function (el, id, cad, item) {
+      var k = id + '|' + item, liga = el.checked; el.disabled = true;
+      var req = liga ? sb.from('pessoas_checklist').insert({ cadeira: cad, pessoa_opcao: +id, dia: D.hoje, item: item })
+                     : sb.from('pessoas_checklist').delete().eq('pessoa_opcao', +id).eq('dia', D.hoje).eq('item', item);
+      req.then(function (r) {
+        if (r.error && !(liga && r.error.code === '23505')) { el.checked = !liga; el.disabled = false; falhou(r.error); return; }
+        if (liga) D.check[k] = true; else delete D.check[k];
+        desenhar();
+      });
+    },
+    combNovo: function (id) {
+      var el = document.getElementById('pp-comb-novo'), t = el ? el.value.trim() : ''; if (!t) return;
+      el.disabled = true;
+      sb.from('pessoas_combinados').insert({ pessoa_opcao: +id, texto: t }).select('id,pessoa_opcao,texto,feito,feito_em,criado_em').then(function (r) {
+        if (r.error) { el.disabled = false; falhou(r.error); return; }
+        D.comb.push(r.data[0]); desenhar();
+        var n = document.getElementById('pp-comb-novo'); if (n) n.focus();
+      });
+    },
+    combFeito: function (cid, feito) {
+      var em = feito ? new Date().toISOString() : null;
+      sb.from('pessoas_combinados').update({ feito: feito, feito_em: em }).eq('id', cid).then(function (r) {
+        if (r.error) { falhou(r.error); desenhar(); return; }
+        D.comb.forEach(function (c) { if (c.id === cid) { c.feito = feito; c.feito_em = em; } }); desenhar();
+      });
+    },
+    combExcluir: function (cid) {
+      sb.from('pessoas_combinados').update({ excluido_em: new Date().toISOString() }).eq('id', cid).then(function (r) {
+        if (r.error) { falhou(r.error); return; }
+        D.comb = D.comb.filter(function (c) { return c.id !== cid; }); desenhar();
+      });
+    }
   };
+  function falhou(e) { window.alert('Não consegui gravar: ' + ((e && e.message) || e) + '. Tente de novo.'); }
 
   // usado pelo app.js (linhas acrescentadas): registra as telas e abre quando a rota for de uma delas
   window.CIC_PESSOAS = {
