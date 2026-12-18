@@ -230,3 +230,6 @@
 .pp .painel-cabeca .p-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
 .pp a.btn-secundario { text-decoration: none; display: inline-flex; align-items: center; }
 .pp .tabela.p-treino td small { display: block; color: var(--texto-2); font-size: 12px; margin-top: 2px; }
+/* quatro cartões sempre na mesma linha (sem cartão sozinho embaixo); em tela estreita, dois por linha como no portal */
+.pp .kpis:has(> .kpi:nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .pp .kpis:has(> .kpi:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
