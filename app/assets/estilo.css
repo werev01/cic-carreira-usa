@@ -867,3 +867,18 @@ mark.sem-lastro.parcial { background: #fdf3e3; border-bottom-color: var(--whiske
 .c-badge.sem-nota { color: var(--texto-2); }
 .base-cel { color: var(--texto-2); font-size: 13px; }
 .nota-rodape { font-size: 13px; color: var(--texto-2); font-family: inherit; }
+
+/* agendamentos dos SDRs agrupados por semana (abre e fecha) */
+.sem-topo { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.sem-acoes { display: inline-flex; gap: 12px; }
+.sem-todos { font: inherit; font-size: 12px; background: none; border: 0; padding: 2px 0; color: var(--whiskey); cursor: pointer; text-decoration: underline; }
+.sem-t .sem-dia { display: none; }
+.sem-t .sem-grupo.aberta .sem-dia { display: table-row; }
+.sem-t .sem-linha th, .sem-t .sem-linha td { background: #f7f3f2; font-weight: 600; color: var(--navy); border-bottom: 1px solid #eee8e6; }
+.sem-t .sem-dia th { padding-left: 34px; font-weight: 400; color: var(--texto-2); }
+.sem-btn { font: inherit; font-weight: 600; color: var(--navy); background: none; border: 0; padding: 4px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-align: left; }
+.sem-btn small { font-weight: 400; color: var(--texto-2); }
+.sem-btn:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.sem-btn .cp-seta { display: inline-block; width: 14px; transition: transform .15s; }
+.sem-grupo.aberta .sem-btn .cp-seta { transform: rotate(90deg); }
+.sem-t .sem-linha th, .sem-t .sem-linha td { vertical-align: middle; }

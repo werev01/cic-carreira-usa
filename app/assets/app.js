@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-17i';
+  var BUILD = '2026-12-18a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1489,6 +1489,14 @@
   function kpiSdr(rot, val, sub) {
     return '<div class="kpi"><div class="kpi-rotulo">' + esc(rot) + '</div><div class="kpi-valor">' + val + '</div>' + (sub ? '<div class="kpi-sub">' + esc(sub) + '</div>' : '') + '</div>';
   }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('.sem-btn, .sem-todos') : null; if (!t) return;
+    var wrap = t.closest('.sem-tabela'); if (!wrap) return;
+    function por(g, abrir) { g.classList.toggle('aberta', abrir); var b = g.querySelector('.sem-btn'); if (b) b.setAttribute('aria-expanded', String(abrir)); }
+    if (t.classList.contains('sem-todos')) {
+      Array.prototype.forEach.call(wrap.querySelectorAll('.sem-grupo'), function (g) { por(g, t.dataset.acao === 'abrir'); });
+    } else { var g = t.closest('.sem-grupo'); por(g, !g.classList.contains('aberta')); }
+  });
   function noPeriodo(rows, per) { return rows.filter(function (x) { var d = String(x.dia).slice(0, 10); return d >= per.ini && d <= per.fim; }); }
   function sdrBloco(rows, per) {
     var rp = noPeriodo(rows, per), t = somaSdr(rp);
@@ -1499,10 +1507,24 @@
       kpiSdr('Taxa de realização', t.taxa == null ? '-' : pct(t.taxa), 'realizadas ÷ calls que já deveriam ter ocorrido') + '</div>';
     var dias = rp.slice().sort(function (a, b) { return a.dia < b.dia ? 1 : -1; });
     if (!dias.length) return h + '<p class="painel-msg">Nenhum agendamento neste período.</p>';
-    var linhasD = dias.map(function (x) {
-      return '<tr><th>' + esc(dm(x.dia)) + '</th><td>' + int(x.agendamentos) + '</td><td>' + int(x.realizadas) + '</td><td>' + int(x.noshow) + '</td><td>' + int(x.a_realizar) + '</td></tr>';
+    // agrupa por semana (segunda a domingo); a semana mais recente já vem aberta
+    var grupos = [], idx = {};
+    dias.forEach(function (x) {
+      var d = String(x.dia).slice(0, 10), ini = somaDia(d, -((dataDe(d).getDay() + 6) % 7));
+      if (idx[ini] == null) { idx[ini] = grupos.length; grupos.push({ ini: ini, fim: somaDia(ini, 6), rows: [] }); }
+      grupos[idx[ini]].rows.push(x);
+    });
+    var semAtual = somaDia(hojeLocal(), -((dataDe(hojeLocal()).getDay() + 6) % 7));
+    var corpo = grupos.map(function (g, gi) {
+      var t = somaSdr(g.rows), aberta = gi === 0;
+      var linhas = g.rows.map(function (x) {
+        return '<tr class="sem-dia"><th>' + esc(dm(x.dia)) + '</th><td>' + int(x.agendamentos) + '</td><td>' + int(x.realizadas) + '</td><td>' + int(x.noshow) + '</td><td>' + int(x.a_realizar) + '</td></tr>';
+      }).join('');
+      return '<tbody class="sem-grupo' + (aberta ? ' aberta' : '') + '"><tr class="sem-linha"><th><button type="button" class="sem-btn" aria-expanded="' + aberta + '"><span class="cp-seta">›</span>Semana de ' +
+        esc(dm(g.ini)) + ' a ' + esc(dm(g.fim)) + (g.ini === semAtual ? ' <small>(atual)</small>' : '') + '</button></th><td>' + int(t.ag) + '</td><td>' + int(t.re) + '</td><td>' + int(t.ns) + '</td><td>' + int(t.fu) + '</td></tr>' + linhas + '</tbody>';
     }).join('');
-    h += '<h3 class="c-sub">Agendamentos por dia</h3><div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Dia do agendamento</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th></tr></thead><tbody>' + linhasD + '</tbody></table></div>';
+    h += '<div class="sem-tabela"><div class="sem-topo"><h3 class="c-sub">Agendamentos por semana</h3><span class="sem-acoes"><button type="button" class="sem-todos" data-acao="abrir">Expandir tudo</button><button type="button" class="sem-todos" data-acao="fechar">Recolher tudo</button></span></div>' +
+      '<div class="tabela-rolagem"><table class="tabela matriz c-tabela sem-t"><thead><tr><th>Semana e dia do agendamento</th><th>Agendamentos</th><th>Realizadas</th><th>No-show</th><th>Ainda por acontecer</th></tr></thead>' + corpo + '</table></div></div>';
     return h;
   }
   // ---------- ligações dos SDRs (doc 37) ----------
