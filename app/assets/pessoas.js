@@ -27,7 +27,7 @@
     // atividades do Pipedrive (tabela pipedrive_atividades, sincronizada a cada 10 min)
     usuarioSdr: { 339: 29053334, 120: 29018607 },   // opcao_id do SDR -> usuário do Pipedrive (closers vêm da tabela closers)
     tiposReuniao: ['reuniao_realizada', 'meeting', '2_call', 'prazo', 'noshow'],   // não são follow-up
-    tiposCall: ['reuniao_realizada', 'meeting', '2_call'],                          // dão o horário da call do dia
+    tiposCall: ['reuniao_realizada', '2_call'],   // dão o horário da call ("Reunião Agendada" é só o registro do momento do agendamento)
     rotAtividade: { task: 'Tarefa', investigacao_de_perfil: 'Investigação de perfil', call: 'Ligação', ligacao_wpp: 'Ligação WhatsApp', ligacao_atendida__qualific: 'Ligação atendida', deadline: 'WhatsApp', social_selling: 'Social Selling', email: 'E-mail', lunch: 'Follow-up', pagar: 'Pagar', justcall_sms: 'SMS' },
     minSessoesDia: 4                 // RCF do closer: mínimo de sessões estratégicas por dia
   };
