@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-18b';
+  var BUILD = '2026-12-18c';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1343,7 +1343,7 @@
       var campoBusca = '<div class="busca-cal"><input type="search" id="f-call-busca" class="campo-busca" ' +
         'placeholder="Buscar por lead, e-mail, closer ou palavra do resumo" value="' + esc(termo) + '">' +
         (termo ? '<button type="button" class="btn-pil" id="limpar-busca">Limpar busca</button>' : '') + '</div>';
-      var h = '<div class="painel-cabeca">' + (termo ? '' : seletorPeriodo()) + seletorCl + '</div>' + campoBusca;
+      var h = '<div class="painel-cabeca">' + (termo ? '' : seletorPeriodo()) + seletorCl + '</div>';
 
       var ligarTudo = function () {
         ligarPeriodo(telaCalls);
@@ -1366,7 +1366,7 @@
       };
 
       if (!linhas.length) {
-        $('painel').innerHTML = h + '<p class="painel-msg">' +
+        $('painel').innerHTML = h + campoBusca + '<p class="painel-msg">' +
           (termo ? 'Nada encontrado para “' + esc(termo) + '”.' : 'Nenhuma call analisada no período.') + '</p>';
         ligarTudo(); return;
       }
@@ -1384,6 +1384,8 @@
         '<div class="kpi"><div class="kpi-rotulo">Sem próximo passo</div><div class="kpi-valor">' + int(semPasso) + '</div><div class="kpi-sub">de ' + int(linhas.length) + ' calls no período</div></div></div>';
 
       h += '<div class="c-banner"><span>' + icone('info') + '</span><div>A nota mede <b>como a call foi conduzida</b>, não o resultado: uma call que fechou pode ter nota baixa, e uma que não fechou pode ter sido bem conduzida. Por isso a coluna Resultado anda sempre ao lado da nota.</div></div>';
+
+      h += campoBusca;
 
       var corpo = linhas.map(function (c) {
         return '<tr class="call-linha" data-id="' + c.id + '">' +

@@ -859,7 +859,7 @@ mark.sem-lastro.parcial { background: #fdf3e3; border-bottom-color: var(--whiske
 }
 .btn-link-call:hover, .btn-pil:hover { border-color: var(--navy); color: var(--navy); }
 /* busca da tela de Calls: varre todo o historico, nao so o periodo */
-.busca-cal { display: flex; gap: 8px; align-items: center; margin: 0 0 14px; }
+.busca-cal { display: flex; gap: 8px; align-items: center; margin: 20px 0 16px; }
 .campo-busca {
   flex: 1 1 420px; max-width: 520px;
   padding: 8px 12px; border: 1px solid var(--grey); border-radius: var(--raio);
