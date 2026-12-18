@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-18a';
+  var BUILD = '2026-12-18b';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1200,6 +1200,7 @@
   var callAberta = null;
   var filtroCallCloser = '';
   var filtroCallVersao = '';   // vazio = a rubrica mais recente
+  var buscaCall = '';          // texto da busca; quando tem algo, o período é ignorado
 
   var RESULTADO_ROT = {
     pago_na_call: 'Pago na call', compromisso_verbal: 'Compromisso verbal',
@@ -1303,9 +1304,22 @@
     if (callAberta) { return telaCallDetalhe(callAberta); }
     painelMsg('Carregando...');
     var per = periodoAtual();
-    sb.from('vw_calls').select('*')
-      .gte('data_call', per.ini).lte('data_call', per.fim)
-      .order('data_call', { ascending: false, nullsFirst: false }).order('id', { ascending: false })
+    var termo = buscaCall.trim();
+    var q = sb.from('vw_calls').select('*');
+
+    if (termo) {
+      // Procurar é diferente de filtrar: quem digita um nome quer achar a call,
+      // não achar a call dentro do mês que estava selecionado. Por isso a busca
+      // passa por cima do período e varre todo o histórico.
+      // Vírgula e parênteses são a sintaxe do filtro do banco, então saem do termo.
+      var t = termo.replace(/[,()*\\%]/g, ' ').trim();
+      q = q.or(['lead', 'email', 'telefone', 'closer_nome', 'resumo', 'persona', 'resultado']
+        .map(function (campo) { return campo + '.ilike.%' + t + '%'; }).join(','));
+    } else {
+      q = q.gte('data_call', per.ini).lte('data_call', per.fim);
+    }
+
+    q.order('data_call', { ascending: false, nullsFirst: false }).order('id', { ascending: false })
       .limit(500).then(function (r) {
       if (r.error) throw r.error;
       var todas = r.data || [];
@@ -1326,7 +1340,10 @@
         (versoes.length > 1 ? '<label class="seletor">Rubrica <select id="f-call-versao">' + versoes.map(function (v) {
           return '<option value="' + esc(v) + '"' + (v === versaoVer ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></label>' : '') +
         '</div>';
-      var h = '<div class="painel-cabeca">' + seletorPeriodo() + seletorCl + '</div>';
+      var campoBusca = '<div class="busca-cal"><input type="search" id="f-call-busca" class="campo-busca" ' +
+        'placeholder="Buscar por lead, e-mail, closer ou palavra do resumo" value="' + esc(termo) + '">' +
+        (termo ? '<button type="button" class="btn-pil" id="limpar-busca">Limpar busca</button>' : '') + '</div>';
+      var h = '<div class="painel-cabeca">' + (termo ? '' : seletorPeriodo()) + seletorCl + '</div>' + campoBusca;
 
       var ligarTudo = function () {
         ligarPeriodo(telaCalls);
@@ -1334,10 +1351,23 @@
         if (f) f.addEventListener('change', function () { filtroCallCloser = f.value; telaCalls(); });
         var fv = $('f-call-versao');
         if (fv) fv.addEventListener('change', function () { filtroCallVersao = fv.value; telaCalls(); });
+
+        var fb = $('f-call-busca');
+        if (fb) {
+          // só busca ao confirmar: refazer a consulta a cada tecla castiga o banco
+          fb.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { buscaCall = fb.value; telaCalls(); }
+          });
+          fb.addEventListener('search', function () { buscaCall = fb.value; telaCalls(); });
+          if (termo) { fb.focus(); fb.setSelectionRange(fb.value.length, fb.value.length); }
+        }
+        var lb = $('limpar-busca');
+        if (lb) lb.addEventListener('click', function () { buscaCall = ''; telaCalls(); });
       };
 
       if (!linhas.length) {
-        $('painel').innerHTML = h + '<p class="painel-msg">Nenhuma call analisada no período.</p>';
+        $('painel').innerHTML = h + '<p class="painel-msg">' +
+          (termo ? 'Nada encontrado para “' + esc(termo) + '”.' : 'Nenhuma call analisada no período.') + '</p>';
         ligarTudo(); return;
       }
 
@@ -1345,7 +1375,9 @@
       var media = comNota.length ? comNota.reduce(function (a, c) { return a + Number(c.nota_final); }, 0) / comNota.length : null;
       var semPasso = linhas.filter(function (c) { return c.resultado === 'sem_proximo_passo'; }).length;
 
-      h += '<p class="periodo">' + esc(rotuloPeriodo(per)) + '</p>';
+      h += '<p class="periodo">' + (termo
+        ? int(linhas.length) + ' resultado' + (linhas.length > 1 ? 's' : '') + ' para “' + esc(termo) + '”, em todo o histórico'
+        : esc(rotuloPeriodo(per))) + '</p>';
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Calls analisadas</div><div class="kpi-valor">' + int(linhas.length) + '</div><div class="kpi-sub">' + (filtroCallCloser ? esc(filtroCallCloser) : 'time todo') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Nota média</div><div class="kpi-valor">' + nota1(media) + '</div><div class="kpi-sub">de 0 a 10, pela rubrica</div></div>' +

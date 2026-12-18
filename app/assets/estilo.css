@@ -858,6 +858,16 @@ mark.sem-lastro.parcial { background: #fdf3e3; border-bottom-color: var(--whiske
   text-decoration: none; white-space: nowrap; background: var(--branco); cursor: pointer;
 }
 .btn-link-call:hover, .btn-pil:hover { border-color: var(--navy); color: var(--navy); }
+/* busca da tela de Calls: varre todo o historico, nao so o periodo */
+.busca-cal { display: flex; gap: 8px; align-items: center; margin: 0 0 14px; }
+.campo-busca {
+  flex: 1 1 420px; max-width: 520px;
+  padding: 8px 12px; border: 1px solid var(--grey); border-radius: var(--raio);
+  font-family: inherit; font-size: 14px; color: var(--navy); background: var(--branco);
+}
+.campo-busca::placeholder { color: #b3aaa4; }
+.campo-busca:focus { outline: none; border-color: var(--navy); }
+
 /* link que ainda nao existe: a pastilha fica, apagada, com a explicacao no hover */
 .btn-link-call.vazio { border-style: dashed; color: #b3aaa4; cursor: help; background: transparent; }
 .btn-link-call.vazio:hover { border-color: var(--grey); color: var(--texto-2); }
