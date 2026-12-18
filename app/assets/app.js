@@ -22,6 +22,8 @@
     calls:     { rotulo: 'Calls',              desc: 'Cada call de closer avaliada pela rubrica: nota, pontos fortes e fracos, objeções e o que treinar.', ic: 'alvo' },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
   };
+  // Pilar Pessoas (Daily, Weekly, 1:1, RCF e Visão do colaborador): telas novas, só do gestor, registradas por assets/pessoas.js
+  if (window.CIC_PESSOAS) window.CIC_PESSOAS.telas(TELAS);
   function telasDoPapel() {
     return Object.keys(TELAS).filter(function (k) { return (TELAS[k].papeis || ['gestor']).indexOf(papel) >= 0; });
   }
@@ -230,6 +232,7 @@
     else if (tela === 'sdrs') telaSdrs();
     else if (tela === 'meu_sdr') telaMinhaSdr();
     else if (tela === 'calls') telaCalls();
+    else if (window.CIC_PESSOAS && window.CIC_PESSOAS.tem(tela)) window.CIC_PESSOAS.abrir(tela, { sb: sb, painel: $('painel'), titulo: $('tela-titulo') });
     else telaQualidade();
   }
   window.addEventListener('hashchange', function () { if (usuario) rota(); });
