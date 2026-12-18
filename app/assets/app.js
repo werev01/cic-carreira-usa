@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-18c';
+  var BUILD = '2026-12-18d';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1287,16 +1287,29 @@
   // de dados para o sistema (JSON), que nao interessa a quem le.
   function fatiarRelatorio(texto) {
     var linhas = String(texto || '').split('\n');
-    var partes = [], atual = null;
-    linhas.forEach(function (l) {
-      var m = l.match(/^##\s+(.*)$/);
-      if (m) { atual = { titulo: m[1].trim(), linhas: [] }; partes.push(atual); return; }
-      if (atual) atual.linhas.push(l);
-    });
+
+    // O nível do título varia de uma análise para outra: a rubrica não fixa
+    // se a parte é ## ou ###, e o modelo escolhe. O que não varia é que as
+    // nove partes são numeradas, então o corte é pela numeração.
+    // Se por algum motivo não houver numeração, cai para qualquer título.
+    var corta = function (regra) {
+      var partes = [], atual = null;
+      linhas.forEach(function (l) {
+        var m = l.match(regra);
+        if (m) { atual = { titulo: m[1].trim(), linhas: [] }; partes.push(atual); return; }
+        if (atual) atual.linhas.push(l);
+      });
+      return partes;
+    };
+
+    var partes = corta(/^\s*#{1,6}\s*\d+\s*[.)-]\s*(.+)$/);
+    if (partes.length < 3) { partes = corta(/^\s*#{2,6}\s+(.+)$/); }
+
     return partes.filter(function (p) {
       return !/dados para o sistema|json/i.test(p.titulo);
     }).map(function (p) {
-      return { titulo: p.titulo.replace(/^\d+\.\s*/, ''), corpo: p.linhas.join('\n').trim() };
+      return { titulo: p.titulo.replace(/^\d+\s*[.)-]\s*/, '').replace(/\*\*/g, '').trim(),
+               corpo: p.linhas.join('\n').trim() };
     });
   }
 
