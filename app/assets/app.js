@@ -7,19 +7,18 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-18d';
+  var BUILD = '2026-12-19a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
     inicio:    { rotulo: 'Início',             desc: 'Resumo do período: custo, passagem e volume do funil, evolução e comparativo.', ic: 'inicio' },
-    visao:     { rotulo: 'Visão geral',        desc: 'Uma linha por funil com os números do mês.', ic: 'visao' },
-    funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial.', ic: 'funil' },
+    funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial, e todos os funis lado a lado.', ic: 'funil' },
     // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
     closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
     sdrs:      { rotulo: 'SDRs',               desc: 'Agendamentos feitos por cada SDR e realização das calls, desde que começaram, e as ligações pelo JustCall (só o gestor vê). Sem meta por enquanto.', ic: 'closers' },
     meu:       { rotulo: 'Minha tela',         desc: 'Suas metas do mês, o seu ritmo e o que falta para bater.', ic: 'alvo', papeis: ['closer'] },
     meu_sdr:   { rotulo: 'Minha tela',         desc: 'Os agendamentos que você fez e a realização das suas calls.', ic: 'alvo', papeis: ['sdr'] },
-    calls:     { rotulo: 'Calls',              desc: 'Cada call de closer avaliada pela rubrica: nota, pontos fortes e fracos, objeções e o que treinar.', ic: 'alvo' },
+    calls:     { rotulo: 'Análise de Call',              desc: 'Cada call de closer avaliada pela rubrica: nota, pontos fortes e fracos, objeções e o que treinar.', ic: 'alvo' },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
   };
   // Pilar Pessoas (Daily, Weekly, 1:1, RCF e Visão do colaborador): telas novas, só do gestor, registradas por assets/pessoas.js
@@ -217,6 +216,7 @@
   function rota() {
     var h = (location.hash || '').replace(/^#\/?/, '');
     if (/access_token|error_description|type=/.test(h)) h = '';
+    if (h === 'visao') { h = 'funil'; history.replaceState(null, '', '#/funil'); }   // Visão geral virou bloco do Funil (19/12)
     var liberadas = telasDoPapel();
     var tela = liberadas.indexOf(h) >= 0 ? h : liberadas[0];
     Array.prototype.forEach.call(document.querySelectorAll('#menu a'), function (a) { a.classList.toggle('ativo', a.dataset.tela === tela); });
@@ -225,7 +225,6 @@
     $('lateral').classList.remove('aberta');
     if (tela !== 'calls') callAberta = null;
     if (tela === 'inicio') telaInicio();
-    else if (tela === 'visao') telaVisao();
     else if (tela === 'funil') telaFunil();
     else if (tela === 'closers') telaClosers();
     else if (tela === 'meu') telaMinha();
@@ -345,13 +344,13 @@
       '<option value="com"' + (eventosTotal === 'com' ? ' selected' : '') + '>Somar no total</option>' +
       '<option value="sem"' + (eventosTotal === 'sem' ? ' selected' : '') + '>Tirar do total</option></select></label>';
   }
-  function selects(comFunil) {
+  function selects(comFunil, eventosSempre) {
     var h = '<div class="filtros">';
     if (comFunil) {
       h += '<label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
         funis.map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
     }
-    h += seletorEventos(!comFunil);
+    h += seletorEventos(eventosSempre || !comFunil);
     h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
       return '<option value="' + k + '"' + (filtro.visao === k ? ' selected' : '') + '>' + VISOES[k] + '</option>'; }).join('') + '</select></label>';
     h += '<label class="seletor">Mês <select id="f-mes">' + opcoesMes().map(function (m) {
@@ -426,7 +425,7 @@
     { kpi: 'vendas', rot: 'Vendas' }, { kpi: 'optin', rot: 'Leads (optin)' }, { kpi: 'faturamento', rot: 'Faturamento' }
   ];
   var homeExtra = null;    // { refs, metas, qualidade }
-  var tudo = null;         // vw_kpi_dia desde o início do painel
+  var tudo = null;         // { chave, linhas }: vw_kpi_dia na janela da Início
   var comparar = ler('cic-usa-comparar') || 'mes';
 
   function fmtKpi(k, v) {
@@ -470,12 +469,26 @@
     return 'Ref.: ' + (r.sentido === 'menor_melhor' ? '< ' : '> ') + fmtKpi(k, +r.bom);
   }
 
+  // A Início só usa o mês escolhido, o mês anterior e as últimas 8 semanas (ou os últimos 14 dias).
+  // Carregar só essa janela mantém a consulta rápida conforme o histórico cresce (19/12: o histórico
+  // inteiro estourava o limite de 8 s do banco).
+  function janelaInicio() {
+    var d0 = String(cfg.data_inicio || '2026-11-20'), hoje = hojeLocal();
+    var semanas = dataDe(hoje); semanas.setDate(semanas.getDate() - 7 * 8);
+    var ini = mesAnterior(filtro.mes) + '-01';
+    if (iso(semanas) < ini) ini = iso(semanas);
+    if (ini < d0) ini = d0;
+    var fim = limitesMes(filtro.mes).fimMes;
+    if (fim < hoje) fim = hoje;
+    return { ini: ini, fim: fim };
+  }
   function carregarTudo() {
-    if (tudo) return Promise.resolve(tudo);
-    return sb.from('vw_kpi_dia').select('*').gte('dia', String(cfg.data_inicio || '2026-11-20')).limit(50000).then(function (r) {
+    var j = janelaInicio(), chave = j.ini + '|' + j.fim;
+    if (tudo && tudo.chave === chave) return Promise.resolve(tudo.linhas);
+    return sb.from('vw_kpi_dia').select('*').gte('dia', j.ini).lte('dia', j.fim).limit(50000).then(function (r) {
       if (r.error) throw r.error;
-      tudo = r.data || [];
-      return tudo;
+      tudo = { chave: chave, linhas: r.data || [] };
+      return tudo.linhas;
     });
   }
   function carregarExtra() {
@@ -704,7 +717,7 @@
       cols.push({ tipo: 'mes', dias: dias });
       cols.forEach(function (c) { c.b = somar(linhas, c.dias, funil, visao); });
 
-      var cab = '<tr><th class="g-rot">' + esc(nomeFunil(funil)) + '<span>' + VISOES[visao] + '</span></th>' + cols.map(function (c) {
+      var cab = '<tr><th class="g-rot"><div class="g-rot-topo">' + esc(nomeFunil(funil)) + ' ' + botaoInfo('grade', 'Como ler esta tabela') + '</div><span>' + VISOES[visao] + '</span></th>' + cols.map(function (c) {
         if (c.tipo === 'dia') {
           var dt = dataDe(c.d), fds = dt.getDay() === 0 || dt.getDay() === 6;
           return '<th class="' + (fds ? 'fds' : '') + (c.d === hoje ? ' hoje' : '') + '">' + String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0') + '<span>' + DIAS_SEM[dt.getDay()] + '</span></th>';
@@ -718,7 +731,7 @@
 
       var corpo = linhasVis.map(function (l) {
         if (l.sec) {
-          var dica = l.dica ? ' <span class="g-dica" title="Base por evento: a reunião ou a venda do dia não é necessariamente do lead do dia. Por isso uma taxa pode passar de 100% em algum dia. É esperado.">' + icone('info') + '</span>' : '';
+          var dica = l.dica ? ' ' + botaoInfo('passagem', 'Como ler o % de passagem') : '';
           return '<tr class="g-sec"><th colspan="' + (cols.length + 1) + '">' + esc(l.sec) + dica + '</th></tr>';
         }
         return '<tr' + (l.forte ? ' class="g-forte"' : '') + '><th>' + esc(l.rot) + '</th>' + cols.map(function (c) {
@@ -733,57 +746,157 @@
       if (String(cfg.data_inicio) > limitesMes(filtro.mes).iniMes) notas.push('O painel começa em ' + String(cfg.data_inicio).split('-').reverse().join('/') + ' (início do Pipedrive). Negócios importados do Clint não contam como optin nem MQL.');
       if (!linhas.some(function (r) { return +r.verba > 0; })) notas.push('Mídia da Meta ainda não carregada: verba, impressões, cliques e custos aparecem como zero ou "-".');
       if (visao !== 'organico' && cfg.fuso_meta && cfg.fuso_meta !== cfg.fuso) notas.push('A mídia da Meta segue o fuso da conta de anúncios (Nova York, 2 horas atrás de Brasília): o gasto entre 0h e 2h de Brasília aparece no dia anterior. O Pipedrive segue o horário de Brasília.');
+      notas.push('Base por evento: cada número cai no dia em que aconteceu. Semana e mês somam os dias; taxas e custos são recalculados das somas. Clique em "Sem" no cabeçalho para mostrar ou esconder os dias da semana.');
+      INFOS.grade = '<b>Como ler esta tabela</b>' + notas.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('');
+      INFOS.passagem = '<b>% de passagem</b><p>Base por evento: a reunião ou a venda do dia não é necessariamente do lead do dia. Por isso uma taxa pode passar de 100% em algum dia. É esperado.</p><p>MQL / Optin e SQL / Optin: quantos dos optins viraram MQL ou SQL. Agendamentos / MQL: agendamentos sobre MQL. Show up: realizadas sobre agendadas. Conversão de venda: vendas sobre realizadas.</p>';
 
-      $('painel').innerHTML = '<div class="painel-cabeca">' + selects(true) + '</div>' +
+      $('painel').innerHTML = '<div class="painel-cabeca">' + selects(true, true) + '</div>' +
         (dias.length ? '<div class="tabela-rolagem g-rolagem"><table class="tabela matriz grade"><thead>' + cab + '</thead><tbody>' + corpo + '</tbody></table></div>' : '<p class="painel-msg">Sem dias para mostrar neste mês.</p>') +
-        notas.map(function (n) { return '<p class="nota">' + esc(n) + '</p>'; }).join('');
+        tabelaFunisHtml(linhas, dias, visao);
       ligarSelects(telaFunil);
+      ligarTabelaFunis(linhas, dias, visao);
       Array.prototype.forEach.call(document.querySelectorAll('.g-sem-btn'), function (b) {
         b.addEventListener('click', function () { semanasFechadas[b.dataset.sem] = !semanasFechadas[b.dataset.sem]; telaFunil(); });
       });
     }, painelErro);
   }
 
-  // ---------- tela Visão geral ----------
-  function telaVisao() {
-    painelMsg('Carregando...');
-    carregarMes(filtro.mes).then(function (linhas) {
-      var dias = diasDoPeriodo(filtro.mes), visao = filtro.visao;
-      var comDados = {};
-      linhas.forEach(function (r) { if (dias.indexOf(r.dia) >= 0) comDados[r.funil_id] = 1; });
-      var lista = funis.filter(function (f) { return f.ativo || comDados[f.id]; });
-      var semCusto = visao === 'organico';
-      var colunas = [
-        ['Verba', function (b) { return usd(b.verba); }, true],
-        ['Optin', function (b) { return int(b.optin); }], ['MQL', function (b) { return int(b.mql); }], ['SQL', function (b) { return int(b.sql); }],
-        ['Agendadas', function (b) { return int(b.agendadas); }], ['Realizadas', function (b) { return int(b.realizadas); }],
-        ['Vendas', function (b) { return int(b.vendas); }], ['Faturamento', function (b) { return usd(b.faturamento); }],
-        ['Cash Collected', function (b) { return usd(b.cash); }],
-        ['CPL', function (b) { return usd(div(b.verba, b.optin)); }, true], ['CAC Ads', function (b) { return usd(div(b.verba, b.vendas_pago)); }, true],
-        ['ROAS', function (b) { return b.verba ? nf2.format(b.fat_pago / b.verba) + 'x' : '-'; }, true],
-        ['CAC geral', function (b) { return usd(div(b.verba, b.vendas)); }, true, true],
-        ['ROAS geral', function (b) { return b.verba ? nf2.format(b.faturamento / b.verba) + 'x' : '-'; }, true, true]
-      ].filter(function (c) { return !(semCusto && c[2]) && !(c[3] && visao !== 'geral'); });
-      var linhaHtml = function (nome, b, id, cls) {
-        return '<tr class="' + (cls || '') + '"' + (id ? ' data-funil="' + esc(id) + '"' : '') + '><th>' + esc(nome) + '</th>' +
-          colunas.map(function (c) { return '<td>' + esc(c[1](b)) + '</td>'; }).join('') + '</tr>';
-      };
-      var total = somar(linhas, dias, 'todos', visao);
-      var corpo = lista.filter(function (f) { return !(eventosTotal === 'sem' && f.id === FUNIL_EVENTOS); }).map(function (f) {
-        var b = somar(linhas, dias, f.id, visao);
-        var vazio = !ADITIVOS.some(function (k) { return b[k]; });
-        return linhaHtml(f.nome, b, f.id, 'vg-linha' + (vazio ? ' fraco' : ''));
-      }).join('') + linhaHtml(eventosTotal === 'sem' ? 'Total (sem eventos de pico)' : 'Total', total, null, 'vg-total');
-      $('painel').innerHTML = '<div class="painel-cabeca">' + selects(false) + '</div>' +
-        '<p class="periodo">' + esc(rotuloMes(filtro.mes)) + ' · ' + VISOES[visao] + (dias.length ? ' · ' + dias[0].split('-').reverse().join('/') + ' a ' + dias[dias.length - 1].split('-').reverse().join('/') : '') + '</p>' +
-        '<div class="tabela-rolagem"><table class="tabela matriz visao-geral"><thead><tr><th>Funil</th>' + colunas.map(function (c) { return '<th>' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>' + corpo + '</tbody></table></div>' +
-        '<p class="nota">Clique num funil para ver o dia a dia.</p>';
-      ligarSelects(telaVisao);
-      Array.prototype.forEach.call(document.querySelectorAll('tr[data-funil]'), function (tr) {
-        tr.addEventListener('click', function () { filtro.funil = tr.dataset.funil; guardar('cic-usa-filtro', JSON.stringify({ funil: filtro.funil, visao: filtro.visao })); location.hash = '#/funil'; });
-      });
-    }, painelErro);
+  // ---------- Todos os funis no mês (era a tela Visão geral; virou bloco do Funil em 19/12) ----------
+  // Regras (Japa, 19/12): some a linha do funil com tudo zerado no período e na visão escolhidos;
+  // embaixo de cada etapa, a taxa de passagem etapa a etapa (MQL/Optin, SQL/MQL, Agendadas/SQL,
+  // Realizadas/Agendadas, Vendas/Realizadas); clique no cabeçalho ordena (maior > menor > padrão).
+  var ordemFunis = { col: null, dir: 0 };   // dir: 1 maior para menor, 2 menor para maior
+  function colunasFunis(visao) {
+    var semCusto = visao === 'organico';
+    var roas = function (b) { return b.verba ? b.fat_pago / b.verba : null; };
+    var roasG = function (b) { return b.verba ? b.faturamento / b.verba : null; };
+    var x = function (v) { return v == null ? '-' : nf2.format(v) + 'x'; };
+    return [
+      { k: 'verba', rot: 'Verba', n: function (b) { return b.verba; }, f: usd, custo: true },
+      { k: 'optin', rot: 'Optin', n: function (b) { return b.optin; }, f: int },
+      { k: 'mql', rot: 'MQL', n: function (b) { return b.mql; }, f: int, de: 'optin', deRot: 'Optin' },
+      { k: 'sql', rot: 'SQL', n: function (b) { return b.sql; }, f: int, de: 'mql', deRot: 'MQL' },
+      { k: 'agendadas', rot: 'Agendadas', n: function (b) { return b.agendadas; }, f: int, de: 'sql', deRot: 'SQL' },
+      { k: 'realizadas', rot: 'Realizadas', n: function (b) { return b.realizadas; }, f: int, de: 'agendadas', deRot: 'Agendadas' },
+      { k: 'vendas', rot: 'Vendas', n: function (b) { return b.vendas; }, f: int, de: 'realizadas', deRot: 'Realizadas' },
+      { k: 'faturamento', rot: 'Faturamento', n: function (b) { return b.faturamento; }, f: usd },
+      { k: 'cash', rot: 'Cash Collected', n: function (b) { return b.cash; }, f: usd },
+      { k: 'cpl', rot: 'CPL', n: function (b) { return div(b.verba, b.optin); }, f: usd, custo: true },
+      { k: 'cac', rot: 'CAC Ads', n: function (b) { return div(b.verba, b.vendas_pago); }, f: usd, custo: true },
+      { k: 'roas', rot: 'ROAS', n: roas, f: x, custo: true },
+      { k: 'cac_geral', rot: 'CAC geral', n: function (b) { return div(b.verba, b.vendas); }, f: usd, custo: true, soGeral: true },
+      { k: 'roas_geral', rot: 'ROAS geral', n: roasG, f: x, custo: true, soGeral: true }
+    ].filter(function (c) { return !(semCusto && c.custo) && !(c.soGeral && visao !== 'geral'); });
   }
+  function linhasFunis(linhas, dias, visao) {
+    var lista = funis.filter(function (f) { return !(eventosTotal === 'sem' && f.id === FUNIL_EVENTOS); }).map(function (f, i) {
+      return { f: f, i: i, b: somar(linhas, dias, f.id, visao) };
+    }).filter(function (x) { return ADITIVOS.some(function (k) { return +x.b[k]; }); });
+    var col = ordemFunis.dir ? colunasFunis(visao).filter(function (c) { return c.k === ordemFunis.col; })[0] : null;
+    if (col) {
+      lista.sort(function (a, b) {
+        var va = col.n(a.b), vb = col.n(b.b);
+        if (va == null && vb == null) return a.i - b.i;
+        if (va == null) return 1;            // "-" vai sempre para o fim
+        if (vb == null) return -1;
+        return (ordemFunis.dir === 1 ? vb - va : va - vb) || (a.i - b.i);
+      });
+    }
+    return lista;
+  }
+  function tabelaFunisHtml(linhas, dias, visao) {
+    var colunas = colunasFunis(visao);
+    var celula = function (c, b) {
+      var h = esc(c.f(c.n(b)));
+      if (c.de) h += '<span class="vg-tx">' + esc(pct(div(c.n(b), b[c.de]))) + '</span>';
+      return '<td>' + h + '</td>';
+    };
+    var linhaHtml = function (nome, b, id, cls) {
+      return '<tr class="' + (cls || '') + '"' + (id ? ' data-funil="' + esc(id) + '" title="Ver o dia a dia deste funil"' : '') + '><th>' + esc(nome) + '</th>' +
+        colunas.map(function (c) { return celula(c, b); }).join('') + '</tr>';
+    };
+    var lista = linhasFunis(linhas, dias, visao);
+    var total = somar(linhas, dias, 'todos', visao);
+    var cabeca = colunas.map(function (c) {
+      var ativo = ordemFunis.col === c.k && ordemFunis.dir;
+      var seta = ativo ? (ordemFunis.dir === 1 ? ' ↓' : ' ↑') : '';
+      return '<th class="vg-ord' + (ativo ? ' ativo' : '') + '" aria-sort="' + (ativo ? (ordemFunis.dir === 1 ? 'descending' : 'ascending') : 'none') + '">' +
+        '<button type="button" class="vg-ord-btn" data-col="' + c.k + '" title="Ordenar por ' + esc(c.rot) + '">' + esc(c.rot) + seta + '</button>' +
+        (c.de ? '<span>% sobre ' + esc(c.deRot) + '</span>' : '') + '</th>';
+    }).join('');
+    INFOS.funis = '<b>Todos os funis no mês</b>' +
+      '<p>Uma linha por funil, no mês e na visão escolhidos. Funil sem nenhum número no período não aparece.</p>' +
+      '<p><b>Taxa de passagem</b> (número pequeno embaixo de cada etapa): a etapa dividida pela anterior. MQL ÷ Optin, SQL ÷ MQL, Agendadas ÷ SQL, Realizadas ÷ Agendadas e Vendas ÷ Realizadas.</p>' +
+      '<p>Cada número conta no dia do próprio evento, não na safra do lead. Por isso uma taxa pode passar de 100%: em Social Selling e Ativação de Base, por exemplo, há agendamentos de leads que não passaram pela etapa SQL no mês.</p>' +
+      '<p><b>Ordenar:</b> clique no nome da coluna. O primeiro clique ordena do maior para o menor, o segundo do menor para o maior e o terceiro volta à ordem padrão. A linha Total fica sempre embaixo.</p>' +
+      '<p>Clique num funil para ver o dia a dia dele na tabela de cima.</p>';
+    return '<section class="bloco vg-bloco"><header class="vg-cabeca"><h2>Todos os funis no mês</h2> ' + botaoInfo('funis', 'Como ler esta tabela') +
+      '<p class="periodo">' + esc(rotuloMes(filtro.mes)) + ' · ' + VISOES[visao] + (dias.length ? ' · ' + dias[0].split('-').reverse().join('/') + ' a ' + dias[dias.length - 1].split('-').reverse().join('/') : '') + '</p></header>' +
+      (lista.length
+        ? '<div class="tabela-rolagem"><table class="tabela matriz visao-geral"><thead><tr><th>Funil</th>' + cabeca + '</tr></thead><tbody>' +
+          lista.map(function (x) { return linhaHtml(x.f.nome, x.b, x.f.id, 'vg-linha' + (x.f.id === filtro.funil ? ' vg-atual' : '')); }).join('') +
+          linhaHtml(eventosTotal === 'sem' ? 'Total (sem eventos de pico)' : 'Total', total, null, 'vg-total') +
+          '</tbody></table></div>'
+        : '<p class="painel-msg">Nenhum funil com números neste período.</p>') +
+      '</section>';
+  }
+  function ligarTabelaFunis(linhas, dias, visao) {
+    Array.prototype.forEach.call(document.querySelectorAll('.vg-ord-btn'), function (b) {
+      b.addEventListener('click', function () {
+        if (ordemFunis.col !== b.dataset.col) { ordemFunis.col = b.dataset.col; ordemFunis.dir = 1; }
+        else ordemFunis.dir = (ordemFunis.dir + 1) % 3;
+        var sec = document.querySelector('.vg-bloco');
+        var novo = document.createElement('div'); novo.innerHTML = tabelaFunisHtml(linhas, dias, visao);
+        sec.parentNode.replaceChild(novo.firstChild, sec);
+        ligarTabelaFunis(linhas, dias, visao);
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.visao-geral tr[data-funil]'), function (tr) {
+      tr.addEventListener('click', function () {
+        filtro.funil = tr.dataset.funil;
+        guardar('cic-usa-filtro', JSON.stringify({ funil: filtro.funil, visao: filtro.visao }));
+        telaFunil();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+  }
+
+  // ---------- botão i: explicação que abre no clique (e não só passando o mouse) ----------
+  // Uso: botaoInfo('chave', 'rótulo para leitor de tela') no HTML e INFOS.chave = '<b>Título</b><p>...</p>'.
+  // Abre uma caixa logo abaixo do botão; fecha no segundo clique, clicando fora, rolando ou com Esc.
+  var INFOS = {};
+  function botaoInfo(chave, rotulo) {
+    return '<button type="button" class="btn-info" data-info="' + esc(chave) + '" aria-label="' + esc(rotulo || 'Mais informações') + '" aria-expanded="false">' + icone('info') + '</button>';
+  }
+  var infoAberto = null;
+  function fecharInfo() {
+    var cx = $('info-caixa');
+    if (cx) cx.hidden = true;
+    if (infoAberto) infoAberto.setAttribute('aria-expanded', 'false');
+    infoAberto = null;
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.btn-info') : null;
+    var cx = $('info-caixa');
+    if (!b) { if (cx && !cx.hidden && !cx.contains(e.target)) fecharInfo(); return; }
+    e.preventDefault(); e.stopPropagation();
+    if (infoAberto === b) { fecharInfo(); return; }
+    fecharInfo();
+    if (!cx) { cx = document.createElement('div'); cx.id = 'info-caixa'; cx.className = 'info-caixa'; cx.setAttribute('role', 'dialog'); document.body.appendChild(cx); }
+    cx.innerHTML = INFOS[b.dataset.info] || '<p>Sem explicação cadastrada.</p>';
+    cx.hidden = false;
+    var r = b.getBoundingClientRect(), w = Math.min(420, window.innerWidth - 16);
+    cx.style.width = w + 'px';
+    cx.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + 'px';
+    var alto = cx.offsetHeight, topo = r.bottom + 6;
+    if (topo + alto > window.innerHeight - 8 && r.top - alto - 6 > 8) topo = r.top - alto - 6;
+    cx.style.top = topo + 'px';
+    b.setAttribute('aria-expanded', 'true');
+    infoAberto = b;
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fecharInfo(); });
+  window.addEventListener('scroll', function (e) { var cx = $('info-caixa'); if (cx && e.target !== document && cx.contains(e.target)) return; fecharInfo(); }, true);
+  window.addEventListener('resize', fecharInfo);
 
   // ---------- tela Qualidade ----------
   function telaQualidade() {
@@ -1213,6 +1326,51 @@
     jovem_ou_filho: 'Jovem ou filho', sem_status: 'Sem status', nao_se_encaixa: 'Não se encaixa'
   };
   function rot(mapa, v) { return v ? (mapa[v] || String(v).replace(/_/g, ' ')) : '-'; }
+
+  // Definições das personas (resumo da rubrica, partes "Regra de perfil" e "Público"). Vão no botão i.
+  var PERSONA_DEF = [
+    ['conjuge_de_americano', 'Casado(a) com americano(a). Observar como o casal decide.'],
+    ['conjuge_que_acompanhou', 'Foi para os EUA acompanhando a mudança do cônjuge (transferência, trabalho ou estudo). Observar como o casal decide e a carreira que ficou para trás. Pode comprar se tiver permissão de trabalho.'],
+    ['funcionario_corporativo', 'Já trabalha no corporativo e quer mudar de cargo, empresa ou área. Observar o motivo da mudança e por que agora.'],
+    ['subemprego', 'Em trabalho braçal ou exaustivo e quer ir para o corporativo. Observar o impacto da rotina atual e o que já tentou.'],
+    ['jovem_ou_filho', 'Jovem, filho de brasileiro, que estuda e quer entrar no mercado. Observar quem decide e quem paga.'],
+    ['estudante_opt', 'Estudante com OPT. Só pode comprar se a faculdade já liberou a busca de vagas.'],
+    ['estudante_cpt', 'Estudante com CPT. Pode comprar.'],
+    ['sem_status', 'Sem status ou sem permissão de trabalho. Não pode comprar e deve ser desqualificado.']
+  ];
+  function infoPersonas() {
+    return '<b>Personas</b>' +
+      '<p><strong>Não se encaixa</strong>: o lead não corresponde a nenhum dos perfis abaixo. Exemplos: mora no Brasil e quer trabalho remoto em dólar, ou está nos EUA mas a call não deixou claro o momento dele. ' +
+      'O retrato livre do lead fica em "Perfil do cliente". O motivo de cada caso passa a sair escrito na próxima versão da rubrica.</p>' +
+      '<p>Os perfis em que o agente classifica o lead:</p><table><tbody>' +
+      PERSONA_DEF.map(function (x) { return '<tr><th>' + esc(PERSONA_ROT[x[0]]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('') +
+      '</tbody></table>';
+  }
+
+  // D1 a D7 saíram da tela (Japa, 19/12): mostra o nome da etapa no lugar do código.
+  // Vale para as análises antigas, sem reprocessar. A rubrica ainda escreve os códigos até a V04.
+  var ETAPA_NOME = { 1: 'Conexão', 2: 'Situação e problema', 3: 'Consciência da solução', 4: 'Consequências', 5: 'Transição', 6: 'Apresentação', 7: 'Compromisso' };
+  function semCodigoEtapa(txt) {
+    return String(txt || '')
+      .replace(/\bD([1-7])\s*\(([^)\n]+)\)/g, '$2')        // "D2 (Situação e problema)" -> "Situação e problema"
+      .replace(/\bE \((Objeções)\)/g, '$1')                 // "E (Objeções)" -> "Objeções"
+      .replace(/\s\((?:D[1-7]|E)\)/g, '')                   // "Problema (D2)" -> "Problema"
+      .replace(/\bD([1-7])\.\s+/g, '')                      // "D1. Conexão" -> "Conexão"
+      .replace(/\bD([1-7])\b/g, function (m, n) { return ETAPA_NOME[n]; });   // "D6, por pitch" -> "Apresentação, por pitch"
+  }
+  var ITEM_NOME = { conexao: 'Conexão', situacao: 'Situação', problema: 'Problema', solucao: 'Solução', consequencia: 'Consequência',
+    transicao: 'Transição', pitch: 'Pitch', comprometimento: 'Comprometimento', objecoes: 'Objeções', conducao: 'Condução' };
+  function infoPesos(notas) {
+    if (!notas || !notas.length) return '<b>Peso de cada etapa</b><p>Esta análise não gravou as notas por etapa.</p>';
+    var soma = notas.reduce(function (a, x) { return a + (x.avaliado === false ? 0 : (+x.peso || 0)); }, 0);
+    return '<b>Peso de cada etapa</b><p>A nota final é a média das etapas ponderada por estes pesos. Etapa não avaliada sai da conta, e a base fica menor que 100.</p>' +
+      '<table><thead><tr><th>Etapa</th><th class="n">Peso</th><th class="n">Nota</th></tr></thead><tbody>' +
+      notas.map(function (x) {
+        return '<tr><td>' + esc(ITEM_NOME[x.item] || String(x.item || '').replace(/_/g, ' ')) + '</td><td class="n">' + int(+x.peso) + '</td><td class="n">' +
+          (x.avaliado === false || x.nota == null ? 'não avaliada' : esc(String(x.nota).replace('.', ','))) + '</td></tr>';
+      }).join('') + '<tr><th>Base desta call</th><th class="n">' + int(soma) + '</th><th></th></tr></tbody></table>';
+  }
+
   function nota1(v) { return v == null ? '-' : Number(v).toFixed(1).replace('.', ','); }
   function corNota(v) { return v == null ? '' : (v >= 7 ? 's-bom' : (v >= 5 ? 's-ok' : 's-ruim')); }
 
@@ -1408,14 +1566,14 @@
           '<td class="n">' + (c.nota_final == null
             ? '<span class="c-badge nota sem-nota" title="A rubrica manda não dar nota nesta conversa">-</span>'
             : '<span class="c-badge nota ' + corNota(c.nota_final) + '">' + nota1(c.nota_final) + '</span>') + '</td>' +
-          '<td class="n base-cel">' + (c.nota_final == null ? '-' : int(c.pesos_avaliados || 100)) + '</td>' +
           '<td>' + esc(rot(RESULTADO_ROT, c.resultado)) + '</td>' +
           '<td>' + esc(rot(PERSONA_ROT, c.persona)) + '</td>' +
-          '<td><button class="btn-secundario btn-call" data-id="' + c.id + '">Abrir</button></td></tr>';
+          '<td class="call-acoes"><button class="btn-secundario btn-call" data-id="' + c.id + '">Abrir</button>' +
+          '<button class="btn-secundario btn-call-pdf" data-id="' + c.id + '" title="Abre a análise pronta para salvar em PDF">PDF</button></td></tr>';
       }).join('');
 
       h += '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Data</th><th>Lead</th><th>Closer</th>' +
-        '<th class="n">Nota</th><th class="n" title="Soma dos pesos que puderam ser avaliados">Base</th>' +
+        '<th class="n">Nota</th>' +
         '<th>Resultado</th><th>Persona</th><th></th></tr></thead><tbody>' +
         corpo + '</tbody></table></div>';
 
@@ -1424,10 +1582,13 @@
       Array.prototype.forEach.call(document.querySelectorAll('.btn-call'), function (b) {
         b.addEventListener('click', function () { callAberta = Number(b.dataset.id); telaCallDetalhe(callAberta); });
       });
+      Array.prototype.forEach.call(document.querySelectorAll('.btn-call-pdf'), function (b) {
+        b.addEventListener('click', function () { callAberta = Number(b.dataset.id); telaCallDetalhe(callAberta, true); });
+      });
     }).catch(painelErro);
   }
 
-  function telaCallDetalhe(id) {
+  function telaCallDetalhe(id, imprimir) {
     painelMsg('Carregando a call...');
     sb.rpc('call_detalhe', { p_id: id }).then(function (r) {
       if (r.error) throw r.error;
@@ -1462,14 +1623,20 @@
         return '<span class="btn-link-call vazio" title="' + esc(x[3]) + '">' + esc(x[2]) + '</span>';
       }).join('');
 
-      var h = '<div class="painel-cabeca"><button type="button" class="btn-pil" id="voltar-calls">← Voltar para a lista</button></div>';
-      h += '<div class="kpis">' +
+      var h = '<div class="painel-cabeca call-topo"><button type="button" class="btn-pil" id="voltar-calls">← Voltar para a lista</button>' +
+        '<button type="button" class="btn-secundario" id="call-pdf">Salvar em PDF</button></div>';
+      h += '<div class="so-impressao call-impressao-topo"><b>Análise de Call</b> · ' + esc(c.lead || '-') + ' · ' + dataBr(c.data_call) + ' · ' + esc(c.closer_nome || '-') + '</div>';
+      INFOS.personas = infoPersonas();
+      INFOS.pesos = infoPesos(d.notas);
+      h += '<div class="kpis call-kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor' + (c.nota_final == null ? ' kpi-txt' : '') + '">' +
           (c.nota_final == null ? 'não avaliada' : nota1(c.nota_final)) + '</div><div class="kpi-sub">' +
           (c.nota_final == null ? 'a rubrica manda não dar nota nesta conversa'
             : (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100')) + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor kpi-txt">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(rot(PERSONA_ROT, c.persona)) + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor kpi-txt">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(c.email || c.telefone || '') + '</div></div>' +
+        '<div class="kpi"><div class="kpi-rotulo">Persona ' + botaoInfo('personas', 'O que é cada persona') + '</div><div class="kpi-valor kpi-txt">' + esc(rot(PERSONA_ROT, c.persona)) + '</div><div class="kpi-sub">' +
+          (c.nivel_consciencia ? 'consciência: ' + esc(String(c.nivel_consciencia).replace(/_/g, ' ')) : '') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Duração</div><div class="kpi-valor kpi-txt">' +
           (c.duracao_min ? int(c.duracao_min) + ' min' : '-') + '</div><div class="kpi-sub">' +
@@ -1480,28 +1647,29 @@
       var graves = pend.filter(function (x) { return x.severidade === 'alta'; });
       if (graves.length) {
         h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(graves.length) + ' pendência' + (graves.length > 1 ? 's graves' : ' grave') + ' nesta call.</b><ul class="md-ul">' +
-          graves.map(function (x) { return '<li>' + esc(x.texto || '') + '</li>'; }).join('') + '</ul></div></div>';
+          graves.map(function (x) { return '<li>' + esc(semCodigoEtapa(x.texto || '')) + '</li>'; }).join('') + '</ul></div></div>';
       }
 
-      var partes = fatiarRelatorio(d.relatorio_md);
+      var partes = fatiarRelatorio(semCodigoEtapa(d.relatorio_md));
       if (partes.length) {
         h += '<div class="call-partes">' + partes.map(function (p, i) {
           var aberto = (i === 0 || /feedback/i.test(p.titulo)) ? ' open' : '';
+          var pesos = /notas/i.test(p.titulo) ? '<p class="call-pesos">Peso de cada etapa ' + botaoInfo('pesos', 'Peso de cada etapa') + '</p>' : '';
           return '<details class="call-parte"' + aberto + '><summary><span class="cp-seta">›</span>' + esc(p.titulo) + '</summary>' +
-            '<div class="md">' + grifarSemLastro(md(p.corpo), conf) + '</div></details>';
+            '<div class="md">' + grifarSemLastro(md(p.corpo), conf) + pesos + '</div></details>';
         }).join('') + '</div>';
       } else if (d.relatorio_md) {
-        h += '<section class="bloco c-bloco"><div class="md">' + grifarSemLastro(md(d.relatorio_md), conf) + '</div></section>';
+        h += '<section class="bloco c-bloco"><div class="md">' + grifarSemLastro(md(semCodigoEtapa(d.relatorio_md)), conf) + '</div></section>';
       } else {
         h += '<p class="painel-msg">Esta análise foi gravada sem o relatório.</p>';
       }
 
       if (pend.length) {
-        h += '<details class="call-parte"><summary><span class="cp-seta">›</span>Pendências registradas pelo sistema</summary>' +
-          '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Gravidade</th><th>Tipo</th><th class="call-txt">O que é</th><th>Conferido</th></tr></thead><tbody>' +
+        h += '<details class="call-parte"><summary><span class="cp-seta">›</span>Pendências Registradas</summary>' +
+          '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Gravidade</th><th>Tipo</th><th class="call-txt">O que é</th></tr></thead><tbody>' +
           pend.map(function (x) {
             var cls = x.severidade === 'alta' ? 's-ruim' : (x.severidade === 'media' ? 's-ok' : '');
-            return '<tr><td><span class="c-badge ' + cls + '">' + esc(x.severidade || '-') + '</span></td><td>' + esc(String(x.tipo || '').replace(/_/g, ' ')) + '</td><td class="call-txt">' + esc(x.texto || '') + '</td><td>' + esc(String(x.evidencia_status || '-').replace(/_/g, ' ')) + '</td></tr>';
+            return '<tr><td><span class="c-badge ' + cls + '">' + esc(x.severidade || '-') + '</span></td><td>' + esc(String(x.tipo || '').replace(/_/g, ' ')) + '</td><td class="call-txt">' + esc(semCodigoEtapa(x.texto || '')) + '</td></tr>';
           }).join('') + '</tbody></table></div></details>';
       }
 
@@ -1513,7 +1681,29 @@
       $('painel').innerHTML = h;
       var v = $('voltar-calls');
       if (v) v.addEventListener('click', function () { callAberta = null; telaCalls(); });
+      var nomePdf = 'Analise de Call - ' + String(c.lead || 'lead').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() + ' - ' + String(c.data_call || '').slice(0, 10);
+      var bp = $('call-pdf');
+      if (bp) bp.addEventListener('click', function () { imprimirCall(nomePdf); });
+      if (imprimir) imprimirCall(nomePdf);
     }).catch(painelErro);
+  }
+
+  // PDF pela impressão do navegador (decisão de 19/12): abre todas as partes, usa o nome
+  // da call como nome sugerido do arquivo e chama a janela de impressão ("Salvar como PDF").
+  function imprimirCall(nome) {
+    var abertas = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#painel details'), function (d) { if (!d.open) { abertas.push(d); d.open = true; } });
+    var titulo = document.title;
+    document.title = nome;
+    document.body.classList.add('imprimindo-call');
+    var volta = function () {
+      document.title = titulo;
+      document.body.classList.remove('imprimindo-call');
+      abertas.forEach(function (d) { d.open = false; });
+      window.removeEventListener('afterprint', volta);
+    };
+    window.addEventListener('afterprint', volta);
+    setTimeout(function () { window.print(); }, 50);
   }
 
 
