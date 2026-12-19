@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-19g';
+  var BUILD = '2026-12-19h';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -661,7 +661,7 @@
           else if (ultimoUtil) ultimoUtil.faturamento += porDia[d];
           else rows.push({ dia: d, util: false, faturamento: porDia[d] });   // fim de semana antes do 1º dia útil: soma no 1º
         });
-        h += '<div class="bloco h-bloco h-meta-graf"><div class="c-graficos">' + graficoRitmo('Faturamento acumulado do mês (US$)', rows, 'faturamento', alvo, diasTotal, true) + '</div>';
+        h += '<div class="bloco h-bloco h-meta-graf"><div class="c-graficos">' + graficoRitmo('Faturamento acumulado do mês (US$)', rows, 'faturamento', alvo, diasTotal, true, { W: 1000, H: 280 }) + '</div>';
         // régua de progresso (todas as metas do mês) e funil reverso
         h += '<div class="h-metas">' + metasMes.filter(function (m) { return KPIS[m.kpi]; }).map(function (m) {
           var rv = KPIS[m.kpi].v(Mm), av = +m.valor, menor = KPIS[m.kpi].sentido === 'menor';
@@ -1362,10 +1362,11 @@
     var proj = (k > 0 && k < N) ? real[k] / k * N : null;
     return { N: N, k: k, real: real, ideal: ideal, proj: proj, meta: meta, datas: [''].concat(uteis) };
   }
-  function graficoRitmo(titulo, diasRows, campo, meta, nUteis, moeda) {
+  // tam (opcional): { W, H } para desenhar mais largo, como na Início (padrão 560 × 250, tela Closers)
+  function graficoRitmo(titulo, diasRows, campo, meta, nUteis, moeda, tam) {
     if (!meta || !nUteis || nUteis < 3) return '';
     var S = serieRitmo(diasRows, campo, meta, nUteis), N = S.N, k = S.k;
-    var W = 560, H = 250, ml = 44, mr = 96, mt = 16, mb = 30, pw = W - ml - mr, ph = H - mt - mb;
+    var W = (tam && tam.W) || 560, H = (tam && tam.H) || 250, ml = 44, mr = 96, mt = 16, mb = 30, pw = W - ml - mr, ph = H - mt - mb;
     var topo = Math.max(meta, S.proj || 0, S.real[k] || 0) * 1.04, passo = passoBonito(topo / 4); if (!moeda) passo = Math.max(1, Math.ceil(passo)); var ymax = passo * Math.ceil(topo / passo);
     var X = function (i) { return ml + pw * i / N; }, Y = function (v) { return mt + ph * (1 - v / ymax); };
     var f = function (v) { return compacto(v, moeda); }, fs = function (v) { return compacto(v, moeda, true); };

@@ -1027,7 +1027,5 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .h-inv-val { font-size: 18px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
 .h-inv .h-var { align-self: flex-start; }
 @media (max-width: 900px) { .h-meta-painel .h-dest-dir { grid-template-columns: repeat(2, minmax(140px, 1fr)); } }
-.h-meta-graf .c-graf { max-width: 860px; }
-.h-meta-graf .c-graf svg { max-height: 340px; }
 .h-invest .h-inv-grade { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
 .h-inv-val { font-size: 16px; white-space: nowrap; }
