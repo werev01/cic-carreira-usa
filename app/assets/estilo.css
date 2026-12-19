@@ -1005,3 +1005,6 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .tabela.t-calls th:nth-child(7), .tabela.t-calls td:nth-child(7) { width: 152px; }
 .tabela.t-calls td:nth-child(3), .tabela.t-calls td:nth-child(5), .tabela.t-calls td:nth-child(6) { overflow-wrap: anywhere; }
 .tabela.lista.agrupada tr.linha-grupo td { width: auto; }
+
+/* meta por dia útil: marca do ideal até hoje · 19/12 */
+.regua-ideal { position: absolute; top: -4px; width: 0; height: 20px; margin-left: -1px; border-left: 2px dashed var(--navy); opacity: .55; }

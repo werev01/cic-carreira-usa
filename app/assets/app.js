@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-19e';
+  var BUILD = '2026-12-19f';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -557,14 +557,24 @@
   function graficoSemanal(pontos, k, meta) {
     var W = 360, H = 150, pe = 28, pd = 34, pt = 24, pb = 24;
     var vals = pontos.map(function (p) { return p.v || 0; });
-    var max = Math.max.apply(null, vals.concat(meta ? [meta] : []).concat([1]));
+    var metas = Array.isArray(meta) ? meta : pontos.map(function () { return meta || null; });
+    var max = Math.max.apply(null, vals.concat(metas.filter(function (v) { return v != null; })).concat([1]));
     var x = function (i) { return pontos.length === 1 ? (W / 2) : pe + i * (W - pe - pd) / (pontos.length - 1); };
     var y = function (v) { return pt + (H - pt - pb) * (1 - v / max); };
     var linha = pontos.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v || 0).toFixed(1); }).join(' ');
     var area = linha + ' L' + x(pontos.length - 1).toFixed(1) + ' ' + (H - pb) + ' L' + x(0).toFixed(1) + ' ' + (H - pb) + ' Z';
     var g = '<svg class="grafico h-graf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(KPIS[k].rot) + ' por semana">';
     g += '<line class="g-grade" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '"/>';
-    if (meta) g += '<line class="h-meta" x1="' + pe + '" x2="' + (W - pd) + '" y1="' + y(meta) + '" y2="' + y(meta) + '"/><text class="g-eixo" x="' + (W - pd + 4) + '" y="' + (y(meta) + 4) + '">meta</text>';
+    // meta semana a semana: degrau centrado em cada ponto (semanas sem meta ficam sem linha)
+    var passo = pontos.length > 1 ? (W - pe - pd) / (pontos.length - 1) : (W - pe - pd);
+    var ultMeta = null;
+    metas.forEach(function (mv, i) {
+      if (mv == null) return;
+      var x1 = Math.max(pe, x(i) - passo / 2), x2 = Math.min(W - pd, x(i) + passo / 2);
+      g += '<line class="h-meta" x1="' + x1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y1="' + y(mv).toFixed(1) + '" y2="' + y(mv).toFixed(1) + '"/>';
+      ultMeta = i;
+    });
+    if (ultMeta != null) g += '<text class="g-eixo" x="' + (W - pd + 4) + '" y="' + (y(metas[ultMeta]) + 4) + '">meta</text>';
     g += '<path class="h-area" d="' + area + '"/><path class="h-linha" d="' + linha + '"/>';
     pontos.forEach(function (p, i) {
       g += '<circle class="h-ponto' + (p.parcial ? ' parcial' : '') + '" cx="' + x(i) + '" cy="' + y(p.v || 0) + '" r="4"/>';
@@ -572,6 +582,31 @@
       g += '<text class="g-eixo" x="' + x(i) + '" y="' + (H - 7) + '" text-anchor="middle">S' + p.n + (p.parcial ? '*' : '') + '</text>';
     });
     return g + '</svg>';
+  }
+
+  // Dias úteis (19/12): mesma regra da tela Closers (closer_mes_core): segunda a sexta, menos os dias de
+  // cic_config.dias_nao_uteis (hoje 25/12 e 01/01). A meta do mês é dividida pelos dias úteis do mês.
+  function diaUtil(d) {
+    var dow = dataDe(d).getDay();
+    if (dow === 0 || dow === 6) return false;
+    var nao = Array.isArray(cfg.dias_nao_uteis) ? cfg.dias_nao_uteis.map(String) : [];
+    return nao.indexOf(d) < 0;
+  }
+  function uteisEntre(ini, fim) { return ini > fim ? [] : diasEntre(ini, fim).filter(diaUtil); }
+  // meta de um kpi para uma lista de dias: soma, dia útil a dia útil, a meta do mês daquele dia ÷ dias úteis do mês.
+  // null quando nenhum dos dias tem meta.
+  function metaDosDias(metas, kpi, funil, dias) {
+    var total = 0, achou = false, cache = {};
+    dias.forEach(function (d) {
+      var m = d.slice(0, 7);
+      if (!(m in cache)) {
+        var mt = metas.filter(function (x) { return x.kpi === kpi && x.mes === m + '-01' && (x.funil_id || 'todos') === funil; })[0];
+        var lm = limitesMes(m);
+        cache[m] = mt ? +mt.valor / (uteisEntre(m + '-01', lm.fimMes).length || 1) : null;
+      }
+      if (cache[m] != null) { achou = true; if (diaUtil(d)) total += cache[m]; }
+    });
+    return achou ? total : null;
   }
 
   // Funil reverso: da meta de faturamento até o optin, com as taxas etapa a etapa do próprio mês.
@@ -606,13 +641,14 @@
     }).join('');
     INFOS.reverso = '<b>Funil reverso</b>' +
       '<p>Parte da meta de faturamento e volta etapa a etapa até o optin, usando as taxas reais do próprio mês (visão Geral e funil do filtro). Os números mudam todo dia, conforme as taxas mudam.</p>' +
+      '<p>"Por dia útil" divide o que falta pelos dias úteis que restam; "ritmo atual" divide o feito pelos dias úteis que já passaram (segunda a sexta, sem feriados cadastrados, como na tela Closers). Venda de sábado ou domingo conta no feito.</p>' +
       '<p>Faturamento ÷ ticket médio = vendas; vendas ÷ conversão = calls realizadas; realizadas ÷ comparecimento = agendadas; agendadas ÷ (agendadas sobre MQL) = MQL; MQL ÷ (MQL sobre optin) = optin. Os volumes sobem para o número inteiro de cima.</p>' +
       '<p><b>Sem SQL:</b> Social Selling e Ativação de Base agendam sem passar por SQL, e agendadas sobre SQL passa de 100%. Por isso as agendadas ligam direto ao MQL.</p>' +
       '<p><b>Sem verba:</b> parte dos optins é orgânica e o custo por lead pago é bem diferente do geral, então a verba depende de quanto do volume vem do tráfego.</p>' +
       '<p><b>Cuidado na leitura:</b> cada número conta no dia do próprio evento. Lead que entra hoje costuma comprar dias depois, então perto do fim do mês a venda vem mais das calls já agendadas do que de optin novo. É referência de volume, não plano dia a dia.</p>';
     return '<div class="fr-bloco"><h3 class="c-sub">Funil reverso da meta de faturamento ' + botaoInfo('reverso', 'Como o funil reverso é calculado') + '</h3>' +
       '<div class="tabela-rolagem"><table class="tabela matriz fr-tabela"><thead><tr><th>Etapa</th><th class="fr-taxa">Taxa usada</th><th>Precisa no mês</th><th>Feito</th><th>Falta</th>' +
-      (diasRest ? '<th>Por dia até o fim</th><th>Ritmo atual por dia</th>' : '') + '</tr></thead><tbody>' + corpo + '</tbody></table></div></div>';
+      (diasRest ? '<th>Por dia útil até o fim</th><th>Ritmo atual por dia útil</th>' : '') + '</tr></thead><tbody>' + corpo + '</tbody></table></div></div>';
   }
 
   function telaInicio() {
@@ -686,12 +722,14 @@
       h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Evolução semanal</h2><p>Semanas de segunda a domingo. * = semana incompleta.</p></header><div class="h-graficos">' +
         HOME_SERIES.map(function (s) {
           var pts = sems.map(function (w) { var b = somar(linhas, w.dias, funil, visao); return { n: w.n, v: KPIS[s.kpi].v(b), parcial: w.dias.length < 7 }; });
-          var metaMes = ex.metas.filter(function (m) { return m.kpi === s.kpi && m.mes === mesMeta && (m.funil_id || 'todos') === funil; })[0];
-          var metaSem = metaMes ? +metaMes.valor / 4.33 : null;
+          // meta de cada semana = meta do mês ÷ dias úteis do mês × dias úteis da semana (semana cheia, seg a dom)
+          var metasSem = sems.map(function (w) { var ini = w.dias[0], off = (dataDe(ini).getDay() + 6) % 7, seg = dataDe(ini); seg.setDate(seg.getDate() - off);
+            var dom = new Date(seg); dom.setDate(dom.getDate() + 6); return metaDosDias(ex.metas, s.kpi, funil, diasEntre(iso(seg), iso(dom))); });
+          var metaSem = metasSem[metasSem.length - 1];
           var ult = pts.length ? pts[pts.length - 1].v : null;
           return '<div class="h-graf-card"><div class="h-graf-topo"><span class="h-graf-rot">' + esc(s.rot) + '</span><span class="h-graf-val">' + esc(fmtKpi(s.kpi, ult)) + '</span></div>' +
-            '<div class="h-graf-sub">' + (metaSem ? 'Meta: ~' + esc(fmtKpi(s.kpi, metaSem)) + ' por semana' : 'Meta não definida') + ' · última semana' + (pts.length && pts[pts.length - 1].parcial ? ' (incompleta)' : '') + '</div>' +
-            graficoSemanal(pts, s.kpi, metaSem) + '</div>';
+            '<div class="h-graf-sub">' + (metaSem != null ? 'Meta desta semana: ' + esc(fmtKpi(s.kpi, metaSem)) + ' (dias úteis)' : 'Meta não definida') + ' · última semana' + (pts.length && pts[pts.length - 1].parcial ? ' (incompleta)' : '') + '</div>' +
+            graficoSemanal(pts, s.kpi, metasSem) + '</div>';
         }).join('') + '</div></section>';
 
       // comparativo
@@ -713,11 +751,13 @@
       // Funil reverso (Japa, 19/12): da meta de faturamento até o optin, com as taxas do próprio mês.
       var metasMes = ex.metas.filter(function (m) { return m.mes === mesMeta && (m.funil_id || 'todos') === funil; });
       var mesM = mesMeta.slice(0, 7), lmM = limitesMes(mesM);
-      var diasFeitos = diasDoPeriodo(mesM).length;
-      var diasTotal = lmM.ini > lmM.fimMes ? 0 : diasEntre(lmM.ini, lmM.fimMes).length;
+      // Ritmo por dia útil (Japa, 19/12): projeção, ideal e "precisa por dia" contam só dias úteis.
+      var hojeM = hojeLocal(), fimFeito = hojeM < lmM.fimMes ? hojeM : lmM.fimMes;
+      var diasFeitos = uteisEntre(lmM.ini, fimFeito).length;
+      var diasTotal = uteisEntre(lmM.ini, lmM.fimMes).length;
       var diasRest = Math.max(0, diasTotal - diasFeitos);
       h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Performance contra a meta</h2><p>' + esc(rotuloMes(mesM)) + ' · visão Geral' +
-        (diasRest ? ' · ' + diasFeitos + ' de ' + diasTotal + ' dias, faltam ' + diasRest : '') + '</p></header>';
+        (diasTotal ? ' · dia útil ' + Math.min(diasFeitos, diasTotal) + ' de ' + diasTotal + (diasRest ? ', faltam ' + diasRest : '') : '') + '</p></header>';
       if (!metasMes.length) {
         h += '<div class="h-vazio">' + icone('alvo') + '<div><b>Metas ainda não definidas</b><p>Quando as metas do mês forem definidas (verba, leads, vendas, faturamento, CPL, ROAS...), este bloco mostra quanto já foi atingido e a projeção até o fim do mês. As cores das colunas acima também passam a seguir as referências.</p></div></div>';
       } else {
@@ -728,11 +768,15 @@
           var aditivo = ADITIVOS.indexOf(m.kpi) >= 0;
           var proj = aditivo && real != null && diasRest && diasFeitos ? real / diasFeitos * diasTotal : null;
           var projAt = proj != null && alvo ? proj / alvo : null;
+          var ideal = aditivo && diasTotal && diasRest ? alvo * diasFeitos / diasTotal : null;
           var sub = at == null ? '-' : nf0.format(at * 100) + '% da meta';
+          if (aditivo && diasTotal) sub += ' · ' + fmtKpi(m.kpi, alvo / diasTotal) + ' por dia útil';
+          if (ideal != null) sub += ' · ideal até hoje ' + fmtKpi(m.kpi, ideal) + (real != null ? (real >= ideal ? ' (adiantado)' : ' (faltam ' + fmtKpi(m.kpi, ideal - real) + ')') : '');
           if (proj != null) sub += ' · no ritmo atual fecha em ' + fmtKpi(m.kpi, proj) + ' (' + nf0.format(projAt * 100) + '%)';
-          if (aditivo && diasRest && real != null && alvo > real) sub += ' · precisa de ' + fmtKpi(m.kpi, (alvo - real) / diasRest) + ' por dia';
+          if (aditivo && diasRest && real != null && alvo > real) sub += ' · precisa de ' + fmtKpi(m.kpi, (alvo - real) / diasRest) + ' por dia útil';
           return '<div class="h-meta-item"><span class="h-item-rot">' + esc(KPIS[m.kpi].rot) + '</span><span class="h-item-val">' + esc(fmtKpi(m.kpi, real)) + ' <small>de ' + esc(fmtKpi(m.kpi, alvo)) + '</small></span>' +
             '<div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round((at || 0) * 100)) + '%"></div>' +
+            (ideal != null && alvo ? '<div class="regua-ideal" style="left:' + Math.min(100, Math.round(ideal / alvo * 100)) + '%" title="Ideal até hoje (dias úteis)"></div>' : '') +
             (projAt != null ? '<div class="regua-marco" style="left:' + Math.min(100, Math.round(projAt * 100)) + '%" title="Onde fecha no ritmo atual"></div>' : '') + '</div>' +
             '<span class="h-item-sub">' + esc(sub) + '</span></div>';
         }).join('') + '</div>';
