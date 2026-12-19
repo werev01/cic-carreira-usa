@@ -236,8 +236,10 @@
       d.ativ.forEach(function (a) { if (OPC.tiposCall.indexOf(a.tipo) < 0 || !a.negocio_id || (a.data_brt || a.data) !== hoje0) return; var x = d.agendaNeg[a.negocio_id]; if (!x || (a.inicio_em || '9') < (x.inicio_em || '9')) d.agendaNeg[a.negocio_id] = a; });
       d.check = {}; rr[12].forEach(function (c) { d.check[c.pessoa_opcao + '|' + c.item] = true; });
       d.comb = rr[13];
-      var versoes = rr[9].map(function (c) { return c.prompt_versao; }).filter(Boolean).sort().reverse();
-      d.calls = rr[9].filter(function (c) { return !versoes.length || c.prompt_versao === versoes[0]; });
+      // mesma régua de nota (rubrica_nota, migration 0028): V04 segue a régua da V03 e entra junto
+      var regua = function (c) { return c.rubrica_nota || c.prompt_versao; };
+      var versoes = rr[9].map(regua).filter(Boolean).sort().reverse();
+      d.calls = rr[9].filter(function (c) { return !versoes.length || regua(c) === versoes[0]; });
       d.ehCloser = {}; d.closers.forEach(function (c) { d.ehCloser[c.id] = c; });
       d.ehSdr = {}; d.sdrs.forEach(function (s) { d.ehSdr[s.id] = s; });
       // dias na etapa dos negócios abertos nas etapas finais

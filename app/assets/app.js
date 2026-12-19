@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-19a';
+  var BUILD = '2026-12-19b';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1338,12 +1338,20 @@
     ['estudante_cpt', 'Estudante com CPT. Pode comprar.'],
     ['sem_status', 'Sem status ou sem permissão de trabalho. Não pode comprar e deve ser desqualificado.']
   ];
-  function infoPersonas() {
-    return '<b>Personas</b>' +
-      '<p><strong>Não se encaixa</strong>: o lead não corresponde a nenhum dos perfis abaixo. Exemplos: mora no Brasil e quer trabalho remoto em dólar, ou está nos EUA mas a call não deixou claro o momento dele. ' +
-      'O retrato livre do lead fica em "Perfil do cliente". O motivo de cada caso passa a sair escrito na próxima versão da rubrica.</p>' +
+  function infoPersonas(c) {
+    c = c || {};
+    var topo;
+    if (c.persona === 'nao_se_encaixa' && c.persona_motivo) {
+      topo = '<p><strong>Por que este lead não se encaixa</strong><br>' + esc(c.persona_motivo) + '</p>' +
+        (c.persona_gap ? '<p><strong>Perfil que faltou</strong><br>' + esc(c.persona_gap) + '</p>' : '');
+    } else if (c.persona === 'nao_se_encaixa') {
+      topo = '<p><strong>Não se encaixa</strong>: o lead não corresponde a nenhum dos perfis abaixo. Esta análise foi feita antes da rubrica V04 e não tem o motivo escrito; o retrato do lead está em "Perfil do cliente".</p>';
+    } else {
+      topo = '<p><strong>Não se encaixa</strong> é usado quando o lead não corresponde a nenhum dos perfis abaixo. Nesses casos a análise traz o motivo e o perfil que faltou.</p>';
+    }
+    return '<b>Personas</b>' + topo +
       '<p>Os perfis em que o agente classifica o lead:</p><table><tbody>' +
-      PERSONA_DEF.map(function (x) { return '<tr><th>' + esc(PERSONA_ROT[x[0]]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('') +
+      PERSONA_DEF.map(function (x) { return '<tr' + (x[0] === c.persona ? ' class="persona-atual"' : '') + '><th>' + esc(PERSONA_ROT[x[0]]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('') +
       '</tbody></table>';
   }
 
@@ -1494,11 +1502,14 @@
       .limit(500).then(function (r) {
       if (r.error) throw r.error;
       var todas = r.data || [];
+      // Notas só se comparam dentro da mesma régua (rubrica_nota, migration 0028). A V04 só
+      // acrescentou o motivo da persona e segue a régua da V03, então as duas aparecem juntas.
+      var regua = function (c) { return c.rubrica_nota || c.prompt_versao; };
       var versoes = [];
-      todas.forEach(function (c) { if (c.prompt_versao && versoes.indexOf(c.prompt_versao) < 0) versoes.push(c.prompt_versao); });
+      todas.forEach(function (c) { if (regua(c) && versoes.indexOf(regua(c)) < 0) versoes.push(regua(c)); });
       versoes.sort().reverse();
       var versaoVer = filtroCallVersao || versoes[0] || '';
-      var daVersao = todas.filter(function (c) { return !versaoVer || c.prompt_versao === versaoVer; });
+      var daVersao = todas.filter(function (c) { return !versaoVer || regua(c) === versaoVer; });
 
       var closers = [];
       daVersao.forEach(function (c) { if (c.closer_nome && closers.indexOf(c.closer_nome) < 0) closers.push(c.closer_nome); });
@@ -1626,7 +1637,7 @@
       var h = '<div class="painel-cabeca call-topo"><button type="button" class="btn-pil" id="voltar-calls">← Voltar para a lista</button>' +
         '<button type="button" class="btn-secundario" id="call-pdf">Salvar em PDF</button></div>';
       h += '<div class="so-impressao call-impressao-topo"><b>Análise de Call</b> · ' + esc(c.lead || '-') + ' · ' + dataBr(c.data_call) + ' · ' + esc(c.closer_nome || '-') + '</div>';
-      INFOS.personas = infoPersonas();
+      INFOS.personas = infoPersonas(c);
       INFOS.pesos = infoPesos(d.notas);
       h += '<div class="kpis call-kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Nota</div><div class="kpi-valor' + (c.nota_final == null ? ' kpi-txt' : '') + '">' +
@@ -1636,6 +1647,7 @@
         '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor kpi-txt">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(c.email || c.telefone || '') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Persona ' + botaoInfo('personas', 'O que é cada persona') + '</div><div class="kpi-valor kpi-txt">' + esc(rot(PERSONA_ROT, c.persona)) + '</div><div class="kpi-sub">' +
+          (c.persona_gap ? '<span class="persona-gap">' + esc(c.persona_gap) + '</span>' : '') +
           (c.nivel_consciencia ? 'consciência: ' + esc(String(c.nivel_consciencia).replace(/_/g, ' ')) : '') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Duração</div><div class="kpi-valor kpi-txt">' +

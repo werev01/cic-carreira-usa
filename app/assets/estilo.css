@@ -948,3 +948,7 @@ mark.sem-lastro.parcial { background: #fdf3e3; border-bottom-color: var(--whiske
   body.imprimindo-call .md table, body.imprimindo-call .md tr { break-inside: avoid; }
   body.imprimindo-call * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* motivo da persona (rubrica V04) · 19/12 */
+.persona-gap { display: block; color: var(--whiskey); font-weight: 500; margin-bottom: 2px; }
+.info-caixa tr.persona-atual th, .info-caixa tr.persona-atual td { background: #f6ece5; }
