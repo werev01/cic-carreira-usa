@@ -964,3 +964,17 @@ mark.sem-lastro.parcial { background: #fdf3e3; border-bottom-color: var(--whiske
 .gaps-tabela tr.gap-seminfo .gap-rot { font-weight: 400; color: var(--texto-2); }
 .gap-lead { display: inline-block; margin: 0 6px 6px 0; padding: 3px 10px; border: 1px solid var(--grey); border-radius: 999px; background: var(--branco); font: inherit; font-size: 12.5px; color: var(--navy); cursor: pointer; }
 .gap-lead:hover { border-color: var(--whiskey); color: var(--whiskey); }
+
+/* Meta: projeção e funil reverso (Início) · 19/12 */
+.h-meta-item .regua-trilho { position: relative; }
+.fr-bloco { margin-top: 18px; }
+.fr-bloco h3 { display: flex; align-items: center; gap: 2px; margin: 0 0 8px; }
+.fr-tabela { background: var(--branco); }
+.fr-tabela td { text-align: right; }
+.fr-tabela thead th { text-align: right; }
+.fr-tabela thead th:first-child, .fr-tabela tbody th { text-align: left; }
+.fr-tabela .fr-taxa { text-align: left; color: var(--texto-2); font-size: 12px; white-space: nowrap; }
+.fr-tabela .fr-falta { font-weight: 600; color: var(--navy); }
+.fr-tabela .fr-dia { color: var(--whiskey); font-weight: 600; }
+.fr-tabela tr.fr-topo th, .fr-tabela tr.fr-topo td { border-bottom: 1px solid var(--grey); }
+.tabela.matriz.fr-tabela thead th.fr-taxa { text-align: left; }

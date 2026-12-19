@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-19c';
+  var BUILD = '2026-12-19d';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -344,11 +344,19 @@
       '<option value="com"' + (eventosTotal === 'com' ? ' selected' : '') + '>Somar no total</option>' +
       '<option value="sem"' + (eventosTotal === 'sem' ? ' selected' : '') + '>Tirar do total</option></select></label>';
   }
+  // Filtro de funil em ordem alfabética (Japa, 19/12). Os baldes técnicos (ordem >= 900: Sem origem,
+  // Outras origens, Sem funil) não são funis de verdade e ficam no fim, na ordem do cadastro.
+  function funisAZ() {
+    var reais = funis.filter(function (f) { return (+f.ordem || 0) < 900; });
+    var baldes = funis.filter(function (f) { return (+f.ordem || 0) >= 900; });
+    reais = reais.slice().sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }); });
+    return reais.concat(baldes);
+  }
   function selects(comFunil, eventosSempre) {
     var h = '<div class="filtros">';
     if (comFunil) {
       h += '<label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
-        funis.map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
+        funisAZ().map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
     }
     h += seletorEventos(eventosSempre || !comFunil);
     h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
@@ -533,7 +541,7 @@
   function seletoresInicio() {
     var h = '<div class="filtros">';
     h += '<label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
-      funis.map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
+      funisAZ().map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
     h += seletorEventos();
     h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
       return '<option value="' + k + '"' + (filtro.visao === k ? ' selected' : '') + '>' + VISOES[k] + '</option>'; }).join('') + '</select></label>';
@@ -564,6 +572,47 @@
       g += '<text class="g-eixo" x="' + x(i) + '" y="' + (H - 7) + '" text-anchor="middle">S' + p.n + (p.parcial ? '*' : '') + '</text>';
     });
     return g + '</svg>';
+  }
+
+  // Funil reverso: da meta de faturamento até o optin, com as taxas etapa a etapa do próprio mês.
+  // Sem SQL (Social Selling e Ativação de Base agendam sem passar por SQL, e Agendadas ÷ SQL passa
+  // de 100%), por isso agendadas ligam direto ao MQL. Sem verba (o custo por lead pago e o geral
+  // são muito diferentes). Base por evento: é referência de volume, não plano dia a dia.
+  function funilReversoHtml(meta, b, diasFeitos, diasRest) {
+    var ticket = div(b.faturamento, b.vendas), cv = div(b.vendas, b.realizadas), su = div(b.realizadas, b.agendadas),
+        am = div(b.agendadas, b.mql), mo = div(b.mql, b.optin);
+    var precisa = {};
+    precisa.faturamento = meta;
+    precisa.vendas = ticket ? meta / ticket : null;
+    precisa.realizadas = precisa.vendas != null && cv ? precisa.vendas / cv : null;
+    precisa.agendadas = precisa.realizadas != null && su ? precisa.realizadas / su : null;
+    precisa.mql = precisa.agendadas != null && am ? precisa.agendadas / am : null;
+    precisa.optin = precisa.mql != null && mo ? precisa.mql / mo : null;
+    var etapas = [
+      ['faturamento', 'Faturamento', ticket != null ? 'ticket médio ' + usd(ticket) : 'sem vendas no mês', true],
+      ['vendas', 'Vendas', cv != null ? pct(cv) + ' das realizadas' : '-'],
+      ['realizadas', 'Calls realizadas', su != null ? pct(su) + ' das agendadas' : '-'],
+      ['agendadas', 'Calls agendadas', am != null ? pct(am) + ' dos MQL' : '-'],
+      ['mql', 'MQL', mo != null ? pct(mo) + ' dos optins' : '-'],
+      ['optin', 'Optin', '']
+    ];
+    var f = function (k, v, dec) { if (v == null) return '-'; if (k === 'faturamento') return usd(v); return dec ? nf1.format(v) : nf0.format(Math.ceil(v - 1e-9)); };
+    var corpo = etapas.map(function (e) {
+      var k = e[0], need = precisa[k], feito = b[k], falta = need == null ? null : Math.max(0, need - feito);
+      return '<tr' + (e[3] ? ' class="fr-topo"' : '') + '><th>' + esc(e[1]) + '</th><td class="fr-taxa">' + esc(e[2]) + '</td>' +
+        '<td>' + esc(f(k, need)) + '</td><td>' + esc(f(k, feito)) + '</td><td class="fr-falta">' + esc(f(k, falta)) + '</td>' +
+        (diasRest ? '<td class="fr-dia">' + esc(falta == null ? '-' : (k === 'faturamento' ? usd(falta / diasRest) : nf1.format(falta / diasRest))) + '</td>' +
+          '<td>' + esc(diasFeitos ? (k === 'faturamento' ? usd(feito / diasFeitos) : nf1.format(feito / diasFeitos)) : '-') + '</td>' : '') + '</tr>';
+    }).join('');
+    INFOS.reverso = '<b>Funil reverso</b>' +
+      '<p>Parte da meta de faturamento e volta etapa a etapa até o optin, usando as taxas reais do próprio mês (visão Geral e funil do filtro). Os números mudam todo dia, conforme as taxas mudam.</p>' +
+      '<p>Faturamento ÷ ticket médio = vendas; vendas ÷ conversão = calls realizadas; realizadas ÷ comparecimento = agendadas; agendadas ÷ (agendadas sobre MQL) = MQL; MQL ÷ (MQL sobre optin) = optin. Os volumes sobem para o número inteiro de cima.</p>' +
+      '<p><b>Sem SQL:</b> Social Selling e Ativação de Base agendam sem passar por SQL, e agendadas sobre SQL passa de 100%. Por isso as agendadas ligam direto ao MQL.</p>' +
+      '<p><b>Sem verba:</b> parte dos optins é orgânica e o custo por lead pago é bem diferente do geral, então a verba depende de quanto do volume vem do tráfego.</p>' +
+      '<p><b>Cuidado na leitura:</b> cada número conta no dia do próprio evento. Lead que entra hoje costuma comprar dias depois, então perto do fim do mês a venda vem mais das calls já agendadas do que de optin novo. É referência de volume, não plano dia a dia.</p>';
+    return '<div class="fr-bloco"><h3 class="c-sub">Funil reverso da meta de faturamento ' + botaoInfo('reverso', 'Como o funil reverso é calculado') + '</h3>' +
+      '<div class="tabela-rolagem"><table class="tabela matriz fr-tabela"><thead><tr><th>Etapa</th><th class="fr-taxa">Taxa usada</th><th>Precisa no mês</th><th>Feito</th><th>Falta</th>' +
+      (diasRest ? '<th>Por dia até o fim</th><th>Ritmo atual por dia</th>' : '') + '</tr></thead><tbody>' + corpo + '</tbody></table></div></div>';
   }
 
   function telaInicio() {
@@ -659,19 +708,36 @@
           ? 'Atenção: ' + (per.parcialAnt ? rotuloMes(per.mesAnt) + (per.ant.length ? ' só tem dados a partir de ' + dm(per.ant[0]) + ' (início do painel)' : ' não tem dados') : '') + (per.parcialAnt && per.parcialAtual ? ', e ' : '') + (per.parcialAtual ? rotuloMes(filtro.mes) + ' ainda está em andamento' : '') + '. A comparação vale como tendência, não como resultado fechado.'
           : 'Atenção: o período anterior começa no início do painel e tem menos de 7 dias.') + '</p>' : '') + '</section>';
 
-      // performance contra meta
+      // performance contra meta (doc 17). A meta é do total: o bloco sempre calcula na visão Geral,
+      // seja qual for a visão escolhida no filtro. Projeção = ritmo atual até o fim do mês.
+      // Funil reverso (Japa, 19/12): da meta de faturamento até o optin, com as taxas do próprio mês.
       var metasMes = ex.metas.filter(function (m) { return m.mes === mesMeta && (m.funil_id || 'todos') === funil; });
-      h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Performance contra a meta</h2><p>' + esc(rotuloMes(mesMeta.slice(0, 7))) + '</p></header>';
+      var mesM = mesMeta.slice(0, 7), lmM = limitesMes(mesM);
+      var diasFeitos = diasDoPeriodo(mesM).length;
+      var diasTotal = lmM.ini > lmM.fimMes ? 0 : diasEntre(lmM.ini, lmM.fimMes).length;
+      var diasRest = Math.max(0, diasTotal - diasFeitos);
+      h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Performance contra a meta</h2><p>' + esc(rotuloMes(mesM)) + ' · visão Geral' +
+        (diasRest ? ' · ' + diasFeitos + ' de ' + diasTotal + ' dias, faltam ' + diasRest : '') + '</p></header>';
       if (!metasMes.length) {
         h += '<div class="h-vazio">' + icone('alvo') + '<div><b>Metas ainda não definidas</b><p>Quando as metas do mês forem definidas (verba, leads, vendas, faturamento, CPL, ROAS...), este bloco mostra quanto já foi atingido e a projeção até o fim do mês. As cores das colunas acima também passam a seguir as referências.</p></div></div>';
       } else {
-        var Mm = somar(linhas, diasDoPeriodo(mesMeta.slice(0, 7)), funil, visao);
+        var Mm = somar(linhas, diasDoPeriodo(mesM), funil, 'geral');
         h += '<div class="h-metas">' + metasMes.filter(function (m) { return KPIS[m.kpi]; }).map(function (m) {
           var real = KPIS[m.kpi].v(Mm), alvo = +m.valor, menor = KPIS[m.kpi].sentido === 'menor';
           var at = real == null || !alvo ? null : (menor ? alvo / real : real / alvo);
+          var aditivo = ADITIVOS.indexOf(m.kpi) >= 0;
+          var proj = aditivo && real != null && diasRest && diasFeitos ? real / diasFeitos * diasTotal : null;
+          var projAt = proj != null && alvo ? proj / alvo : null;
+          var sub = at == null ? '-' : nf0.format(at * 100) + '% da meta';
+          if (proj != null) sub += ' · no ritmo atual fecha em ' + fmtKpi(m.kpi, proj) + ' (' + nf0.format(projAt * 100) + '%)';
+          if (aditivo && diasRest && real != null && alvo > real) sub += ' · precisa de ' + fmtKpi(m.kpi, (alvo - real) / diasRest) + ' por dia';
           return '<div class="h-meta-item"><span class="h-item-rot">' + esc(KPIS[m.kpi].rot) + '</span><span class="h-item-val">' + esc(fmtKpi(m.kpi, real)) + ' <small>de ' + esc(fmtKpi(m.kpi, alvo)) + '</small></span>' +
-            '<div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round((at || 0) * 100)) + '%"></div></div><span class="h-item-sub">' + (at == null ? '-' : nf0.format(at * 100) + '% da meta') + '</span></div>';
+            '<div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round((at || 0) * 100)) + '%"></div>' +
+            (projAt != null ? '<div class="regua-marco" style="left:' + Math.min(100, Math.round(projAt * 100)) + '%" title="Onde fecha no ritmo atual"></div>' : '') + '</div>' +
+            '<span class="h-item-sub">' + esc(sub) + '</span></div>';
         }).join('') + '</div>';
+        var metaFat = metasMes.filter(function (m) { return m.kpi === 'faturamento'; })[0];
+        if (metaFat) h += funilReversoHtml(+metaFat.valor, Mm, diasFeitos, diasRest);
       }
       h += '</section>';
 
