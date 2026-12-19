@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-19b';
+  var BUILD = '2026-12-19c';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1355,6 +1355,49 @@
       '</tbody></table>';
   }
 
+  // Gaps de persona (Japa, 19/12): os "não se encaixa" agrupados pelo perfil que faltou (persona_gap,
+  // rubrica V04). Mostra quais perfis se repetem e por isso merecem virar persona. Segue os filtros da lista.
+  // Agrupa pelo texto exato: a rubrica reaproveita os exemplos, mas textos parecidos ainda podem vir separados.
+  var SEM_INFO = 'sem informação suficiente';
+  function gapsPersonaHtml(linhas) {
+    var nse = linhas.filter(function (c) { return c.persona === 'nao_se_encaixa'; });
+    if (!nse.length) return '';
+    var grupos = {}, ordem = [], semMotivo = 0;
+    nse.forEach(function (c) {
+      if (!c.persona_gap) { semMotivo++; return; }
+      var k = c.persona_gap.trim();
+      var chave = k.toLowerCase();
+      if (!grupos[chave]) { grupos[chave] = { rot: k, calls: [] }; ordem.push(chave); }
+      grupos[chave].calls.push(c);
+    });
+    var lista = ordem.map(function (k) { return grupos[k]; }).sort(function (a, b) {
+      var sa = a.rot.toLowerCase() === SEM_INFO, sb2 = b.rot.toLowerCase() === SEM_INFO;
+      if (sa !== sb2) return sa ? 1 : -1;
+      return (b.calls.length - a.calls.length) || a.rot.localeCompare(b.rot);
+    });
+    var candidatos = lista.filter(function (g) { return g.rot.toLowerCase() !== SEM_INFO; });
+    INFOS.gaps = '<b>Gaps de persona</b>' +
+      '<p>Leads que a análise classificou como "não se encaixa", agrupados pelo <strong>perfil que faltou</strong>. Perfil que se repete é candidato a persona nova.</p>' +
+      '<p>"Sem informação suficiente" fica separado: a call não trouxe dado para classificar, então não é candidato a persona.</p>' +
+      '<p>O agrupamento é pelo texto. Perfis parecidos escritos de jeitos diferentes aparecem em linhas separadas.</p>' +
+      '<p>Segue os filtros da lista (período, closer e busca). Análises anteriores à rubrica V04 não têm o perfil que faltou.</p>';
+    var corpo = lista.map(function (g) {
+      var semInfo = g.rot.toLowerCase() === SEM_INFO;
+      return '<tr' + (semInfo ? ' class="gap-seminfo"' : '') + '><td class="gap-rot">' + esc(g.rot) + '</td><td class="n">' + int(g.calls.length) + '</td><td>' +
+        g.calls.map(function (c) {
+          return '<button type="button" class="gap-lead" data-id="' + c.id + '" title="' + esc(c.persona_motivo || '') + '">' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</button>';
+        }).join('') + '</td></tr>';
+    }).join('');
+    return '<details class="call-parte gaps-bloco"><summary><span class="cp-seta">›</span>Gaps de persona <span class="gaps-resumo">' +
+      int(nse.length) + ' de ' + int(linhas.length) + ' leads não se encaixam (' + pct(nse.length / linhas.length) + ')' +
+      (candidatos.length ? ' · ' + int(candidatos.length) + (candidatos.length > 1 ? ' perfis que faltaram' : ' perfil que faltou') : '') +
+      '</span> ' + botaoInfo('gaps', 'Como ler os gaps de persona') + '</summary>' +
+      '<div class="gaps-corpo">' +
+      (lista.length ? '<div class="tabela-rolagem"><table class="tabela lista gaps-tabela"><thead><tr><th>Perfil que faltou</th><th class="n">Leads</th><th>Quem (clique para abrir; passe o mouse para ver o motivo)</th></tr></thead><tbody>' + corpo + '</tbody></table></div>' : '') +
+      (semMotivo ? '<p class="nota">' + int(semMotivo) + ' análise' + (semMotivo > 1 ? 's' : '') + ' "não se encaixa" sem o perfil que faltou (feita' + (semMotivo > 1 ? 's' : '') + ' antes da rubrica V04).</p>' : '') +
+      '</div></details>';
+  }
+
   // D1 a D7 saíram da tela (Japa, 19/12): mostra o nome da etapa no lugar do código.
   // Vale para as análises antigas, sem reprocessar. A rubrica ainda escreve os códigos até a V04.
   var ETAPA_NOME = { 1: 'Conexão', 2: 'Situação e problema', 3: 'Consciência da solução', 4: 'Consequências', 5: 'Transição', 6: 'Apresentação', 7: 'Compromisso' };
@@ -1567,6 +1610,7 @@
 
       h += '<div class="c-banner"><span>' + icone('info') + '</span><div>A nota mede <b>como a call foi conduzida</b>, não o resultado: uma call que fechou pode ter nota baixa, e uma que não fechou pode ter sido bem conduzida. Por isso a coluna Resultado anda sempre ao lado da nota.</div></div>';
 
+      h += gapsPersonaHtml(linhas);
       h += campoBusca;
 
       var corpo = linhas.map(function (c) {
@@ -1591,6 +1635,9 @@
       $('painel').innerHTML = h;
       ligarTudo();
       Array.prototype.forEach.call(document.querySelectorAll('.btn-call'), function (b) {
+        b.addEventListener('click', function () { callAberta = Number(b.dataset.id); telaCallDetalhe(callAberta); });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('.gap-lead'), function (b) {
         b.addEventListener('click', function () { callAberta = Number(b.dataset.id); telaCallDetalhe(callAberta); });
       });
       Array.prototype.forEach.call(document.querySelectorAll('.btn-call-pdf'), function (b) {
