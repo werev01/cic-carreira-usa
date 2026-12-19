@@ -7,11 +7,11 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-19f';
+  var BUILD = '2026-12-19g';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
-    inicio:    { rotulo: 'Início',             desc: 'Resumo do período: custo, passagem e volume do funil, evolução e comparativo.', ic: 'inicio' },
+    inicio:    { rotulo: 'Início',             desc: 'Meta do mês e ritmo por dia útil, investimento e retorno, funil, evolução e comparativo.', ic: 'inicio' },
     funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial, e todos os funis lado a lado.', ic: 'funil' },
     // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
     closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
@@ -609,6 +609,83 @@
     return achou ? total : null;
   }
 
+  // Bloco da meta no topo da Início (Japa, 19/12). Sempre a meta do total da empresa: todos os funis,
+  // visão Geral e com eventos de pico, qualquer que seja o filtro. Ordem: painel azul (faturamento,
+  // meta, falta, ideal, ritmos, projeção e cash), gráfico de linhas por dia útil (igual ao da tela
+  // Closers), régua de progresso e funil reverso. Dias úteis: diaUtil() (mesma regra da tela Closers).
+  function blocoMetaHtml(linhas, ex, mesMeta, visao, funil) {
+    var evGuard = eventosTotal; eventosTotal = 'com';
+    try {
+      var mesM = mesMeta.slice(0, 7), lmM = limitesMes(mesM);
+      var hojeM = hojeLocal(), fimFeito = hojeM < lmM.fimMes ? hojeM : lmM.fimMes;
+      var diasFeitos = uteisEntre(lmM.ini, fimFeito).length;
+      var diasTotal = uteisEntre(lmM.ini, lmM.fimMes).length;
+      var diasRest = Math.max(0, diasTotal - diasFeitos);
+      var metasMes = ex.metas.filter(function (m) { return m.mes === mesMeta && !m.funil_id; });
+      var metaFat = metasMes.filter(function (m) { return m.kpi === 'faturamento'; })[0];
+      var Mm = somar(linhas, diasDoPeriodo(mesM), 'todos', 'geral');
+      var real = Mm.faturamento, alvo = metaFat ? +metaFat.valor : null;
+      var filtrado = funil !== 'todos' || visao !== 'geral' || evGuard === 'sem';
+      var h = '<section class="h-meta-sec">';
+
+      // painel azul
+      var cab = 'Faturamento de ' + rotuloMes(mesM).split(' de ')[0];
+      var subDias = diasTotal ? 'dia útil ' + Math.min(diasFeitos, diasTotal) + ' de ' + diasTotal + (diasRest ? ', faltam ' + diasRest : '') : '';
+      var minis = [];
+      if (alvo) {
+        var at = real / alvo, ideal = diasTotal ? alvo * diasFeitos / diasTotal : null;
+        var proj = diasRest && diasFeitos ? real / diasFeitos * diasTotal : null;
+        var ritmo = diasFeitos ? real / diasFeitos : null, precisa = diasRest && alvo > real ? (alvo - real) / diasRest : null;
+        minis.push(['Falta para a meta', alvo > real ? usd(alvo - real) : 'Meta batida', nf0.format(at * 100) + '% atingido']);
+        if (ideal != null && diasRest) minis.push(['Ideal até hoje', usd(ideal), real >= ideal ? 'adiantado em ' + usd(real - ideal) : 'atrasado em ' + usd(ideal - real), real >= ideal ? 'bom' : 'ruim']);
+        if (ritmo != null && diasRest) minis.push(['Ritmo atual', usd(ritmo) + ' <small>/ dia útil</small>', 'meta: ' + usd(alvo / diasTotal) + ' por dia útil']);
+        if (precisa != null) minis.push(['Precisa até o fim', usd(precisa) + ' <small>/ dia útil</small>', diasRest + ' dia' + (diasRest > 1 ? 's' : '') + ' úte' + (diasRest > 1 ? 'is' : 'il') + ' restante' + (diasRest > 1 ? 's' : '')]);
+        if (proj != null) minis.push(['Projeção do mês', usd(proj), nf0.format(proj / alvo * 100) + '% da meta no ritmo atual']);
+      }
+      minis.push(['Cash Collected', usd(Mm.cash), Mm.faturamento ? pct(div(Mm.cash, Mm.faturamento)) + ' do faturamento' : '']);
+      h += '<div class="h-destaque h-meta-painel"><div class="h-dest-esq"><div class="h-dest-rot">' + esc(cab) + '</div><div class="h-dest-val">' + esc(usd(real)) + '</div>' +
+        '<div class="h-dest-sub">' + (alvo ? 'de ' + esc(usd(alvo)) + ' de meta · ' : 'Meta do mês não definida · ') + esc(subDias) + '</div>' +
+        (alvo ? '<div class="regua-trilho h-meta-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(real / alvo * 100)) + '%"></div></div>' : '') + '</div>' +
+        '<div class="h-dest-dir">' + minis.map(function (m) {
+          return '<div class="h-mini"><span class="h-mini-rot">' + esc(m[0]) + '</span><span class="h-mini-val">' + m[1] + '</span>' + (m[2] ? '<span class="h-mini-sub' + (m[3] ? ' ' + m[3] : '') + '">' + esc(m[2]) + '</span>' : '') + '</div>';
+        }).join('') + '</div></div>';
+      if (filtrado) h += '<p class="nota h-meta-aviso">A meta é sempre do total da empresa (todos os funis, visão Geral, com eventos de pico). Os filtros valem do bloco "Investimento e retorno" para baixo.</p>';
+
+      if (alvo) {
+        // gráfico de linhas por dia útil: o que entra em sábado, domingo ou feriado conta no dia útil anterior
+        var rows = [], ultimoUtil = null, porDia = {};
+        diasEntre(lmM.ini, lmM.fimMes).forEach(function (d) { porDia[d] = 0; });
+        diasDoPeriodo(mesM).forEach(function (d) { porDia[d] = somar(linhas, [d], 'todos', 'geral').faturamento; });
+        Object.keys(porDia).sort().forEach(function (d) {
+          if (diaUtil(d)) { ultimoUtil = { dia: d, util: true, faturamento: porDia[d] }; rows.push(ultimoUtil); }
+          else if (ultimoUtil) ultimoUtil.faturamento += porDia[d];
+          else rows.push({ dia: d, util: false, faturamento: porDia[d] });   // fim de semana antes do 1º dia útil: soma no 1º
+        });
+        h += '<div class="bloco h-bloco h-meta-graf"><div class="c-graficos">' + graficoRitmo('Faturamento acumulado do mês (US$)', rows, 'faturamento', alvo, diasTotal, true) + '</div>';
+        // régua de progresso (todas as metas do mês) e funil reverso
+        h += '<div class="h-metas">' + metasMes.filter(function (m) { return KPIS[m.kpi]; }).map(function (m) {
+          var rv = KPIS[m.kpi].v(Mm), av = +m.valor, menor = KPIS[m.kpi].sentido === 'menor';
+          var atv = rv == null || !av ? null : (menor ? av / rv : rv / av);
+          var adit = ADITIVOS.indexOf(m.kpi) >= 0;
+          var pj = adit && rv != null && diasRest && diasFeitos ? rv / diasFeitos * diasTotal : null;
+          var idl = adit && diasTotal && diasRest ? av * diasFeitos / diasTotal : null;
+          var sb = (atv == null ? '-' : nf0.format(atv * 100) + '% da meta') +
+            (idl != null ? ' · traço tracejado: ideal até hoje (' + fmtKpi(m.kpi, idl) + ')' : '') +
+            (pj != null ? ' · traço cheio: onde fecha no ritmo atual (' + fmtKpi(m.kpi, pj) + ')' : '');
+          return '<div class="h-meta-item"><span class="h-item-rot">' + esc(KPIS[m.kpi].rot) + '</span><span class="h-item-val">' + esc(fmtKpi(m.kpi, rv)) + ' <small>de ' + esc(fmtKpi(m.kpi, av)) + '</small></span>' +
+            '<div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round((atv || 0) * 100)) + '%"></div>' +
+            (idl != null && av ? '<div class="regua-ideal" style="left:' + Math.min(100, Math.round(idl / av * 100)) + '%" title="Ideal até hoje (dias úteis)"></div>' : '') +
+            (pj != null && av ? '<div class="regua-marco" style="left:' + Math.min(100, Math.round(pj / av * 100)) + '%" title="Onde fecha no ritmo atual"></div>' : '') + '</div>' +
+            '<span class="h-item-sub">' + esc(sb) + '</span></div>';
+        }).join('') + '</div>';
+        h += funilReversoHtml(alvo, Mm, diasFeitos, diasRest) + '</div>';
+      } else {
+        h += '<div class="bloco h-bloco"><div class="h-vazio">' + icone('alvo') + '<div><b>Meta de ' + esc(rotuloMes(mesM)) + ' não definida</b><p>Com a meta de faturamento do mês cadastrada, aqui aparecem o gráfico de ritmo (real, ideal e projeção por dia útil), a régua de progresso e o funil reverso.</p></div></div></div>';
+      }
+      return h + '</section>';
+    } finally { eventosTotal = evGuard; }
+  }
+
   // Funil reverso: da meta de faturamento até o optin, com as taxas etapa a etapa do próprio mês.
   // Sem SQL (Social Selling e Ativação de Base agendam sem passar por SQL, e Agendadas ÷ SQL passa
   // de 100%), por isso agendadas ligam direto ao MQL. Sem verba (o custo por lead pago e o geral
@@ -660,24 +737,21 @@
       var semMidia = visao === 'organico';
       var h = '<div class="painel-cabeca">' + seletoresInicio() + '</div>';
 
-      // faixa de qualidade dos dados
-      if (ex.qualidade) h += '<a class="h-faixa" href="#/qualidade">' + icone('qualidade') + '<span><b>' + int(ex.qualidade) + ' pendência' + (ex.qualidade > 1 ? 's' : '') + ' nos dados</b> (negócio sem origem, venda sem valor, campanha sem funil...). Corrigir deixa os números desta tela certos.</span><span class="h-faixa-ir">Ver →</span></a>';
+      var mesMeta = comparar === 'mes' ? filtro.mes + '-01' : hojeLocal().slice(0, 8) + '01';
+      h += blocoMetaHtml(linhas, ex, mesMeta, visao, funil);
 
-      // destaque: verba ou resultado
+      // Investimento e retorno (era o destaque azul; desde 19/12 fica abaixo da meta, sem destaque).
+      // Segue os filtros de funil, visão e período.
       var vv = variacao('verba', A.verba, B.verba);
-      var destaque = semMidia
-        ? '<div class="h-dest-rot">Faturamento no período</div><div class="h-dest-val">' + esc(usd(A.faturamento)) + '</div>'
-        : '<div class="h-dest-rot">Verba investida no período</div><div class="h-dest-val">' + esc(usd(A.verba)) + '</div>';
       var sub = esc(per.rotAtual) + (per.atual.length ? ' · ' + dm(per.atual[0]) + ' a ' + dm(per.atual[per.atual.length - 1]) + ' · ' + per.atual.length + ' dia' + (per.atual.length > 1 ? 's' : '') : '') + ' · ' + esc(nomeFunil(funil)) + (funil === 'todos' && eventosTotal === 'sem' ? ' (sem eventos de pico)' : '') + ' · ' + VISOES[visao];
-      var mini = ['vendas', 'faturamento', 'cash'].concat(semMidia ? ['ticket'] : (visao === 'geral' ? ['roas', 'roas_geral'] : ['roas'])).map(function (k) {
-        var a = KPIS[k].v(A), vr = variacao(k, a, KPIS[k].v(B));
-        var extra = k === 'cash' && A.faturamento ? '<span class="h-mini-sub">' + pct(div(A.cash, A.faturamento)) + ' coletado</span>' : '';
-        return '<div class="h-mini"><span class="h-mini-rot">' + esc(KPIS[k].rot) + '</span><span class="h-mini-val">' + esc(fmtKpi(k, a)) + '</span>' + extra +
-          (vr ? '<span class="h-var ' + classeVar(k, vr.d) + '">' + esc(vr.txt) + '</span>' : '') + '</div>';
-      }).join('');
-      h += '<section class="h-destaque"><div class="h-dest-esq">' + destaque + '<div class="h-dest-sub">' + sub + '</div>' +
-        ((!semMidia && vv) ? '<span class="h-var h-var-grande ' + classeVar('verba', vv.d) + '">' + esc(vv.txt) + ' contra ' + esc(per.rotAnt) + '</span>' : '') +
-        '</div><div class="h-dest-dir">' + mini + '</div></section>';
+      var invKs = (semMidia ? [] : ['verba']).concat(['vendas', 'faturamento', 'cash']).concat(semMidia ? ['ticket'] : (visao === 'geral' ? ['roas', 'roas_geral', 'ticket'] : ['roas', 'ticket']));
+      h += '<section class="bloco h-bloco h-invest"><header class="h-sec"><h2>' + (semMidia ? 'Resultado no período' : 'Investimento e retorno') + '</h2><p>' + sub + ' · variação contra ' + esc(per.rotAnt) + '</p></header><div class="h-inv-grade">' +
+        invKs.map(function (k) {
+          var a = KPIS[k].v(A), vr = variacao(k, a, KPIS[k].v(B));
+          var extra = k === 'cash' && A.faturamento ? '<span class="h-mini-sub">' + pct(div(A.cash, A.faturamento)) + ' coletado</span>' : '';
+          return '<div class="h-inv"><span class="h-inv-rot">' + esc(KPIS[k].rot) + '</span><span class="h-inv-val">' + esc(fmtKpi(k, a)) + '</span>' + extra +
+            (vr ? '<span class="h-var ' + classeVar(k, vr.d) + '">' + esc(vr.txt) + '</span>' : '') + '</div>';
+        }).join('') + '</div></section>';
 
       // 3 colunas
       h += '<div class="h-colunas' + (semMidia ? ' h-colunas-2' : '') + '">' + HOME_COLUNAS.map(function (col) {
@@ -718,7 +792,6 @@
         s.dias.push(d);
       });
       sems = sems.slice(-8);
-      var mesMeta = comparar === 'mes' ? filtro.mes + '-01' : hojeLocal().slice(0, 8) + '01';
       h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Evolução semanal</h2><p>Semanas de segunda a domingo. * = semana incompleta.</p></header><div class="h-graficos">' +
         HOME_SERIES.map(function (s) {
           var pts = sems.map(function (w) { var b = somar(linhas, w.dias, funil, visao); return { n: w.n, v: KPIS[s.kpi].v(b), parcial: w.dias.length < 7 }; });
@@ -746,53 +819,19 @@
           ? 'Atenção: ' + (per.parcialAnt ? rotuloMes(per.mesAnt) + (per.ant.length ? ' só tem dados a partir de ' + dm(per.ant[0]) + ' (início do painel)' : ' não tem dados') : '') + (per.parcialAnt && per.parcialAtual ? ', e ' : '') + (per.parcialAtual ? rotuloMes(filtro.mes) + ' ainda está em andamento' : '') + '. A comparação vale como tendência, não como resultado fechado.'
           : 'Atenção: o período anterior começa no início do painel e tem menos de 7 dias.') + '</p>' : '') + '</section>';
 
-      // performance contra meta (doc 17). A meta é do total: o bloco sempre calcula na visão Geral,
-      // seja qual for a visão escolhida no filtro. Projeção = ritmo atual até o fim do mês.
-      // Funil reverso (Japa, 19/12): da meta de faturamento até o optin, com as taxas do próprio mês.
-      var metasMes = ex.metas.filter(function (m) { return m.mes === mesMeta && (m.funil_id || 'todos') === funil; });
-      var mesM = mesMeta.slice(0, 7), lmM = limitesMes(mesM);
-      // Ritmo por dia útil (Japa, 19/12): projeção, ideal e "precisa por dia" contam só dias úteis.
-      var hojeM = hojeLocal(), fimFeito = hojeM < lmM.fimMes ? hojeM : lmM.fimMes;
-      var diasFeitos = uteisEntre(lmM.ini, fimFeito).length;
-      var diasTotal = uteisEntre(lmM.ini, lmM.fimMes).length;
-      var diasRest = Math.max(0, diasTotal - diasFeitos);
-      h += '<section class="bloco h-bloco"><header class="h-sec"><h2>Performance contra a meta</h2><p>' + esc(rotuloMes(mesM)) + ' · visão Geral' +
-        (diasTotal ? ' · dia útil ' + Math.min(diasFeitos, diasTotal) + ' de ' + diasTotal + (diasRest ? ', faltam ' + diasRest : '') : '') + '</p></header>';
-      if (!metasMes.length) {
-        h += '<div class="h-vazio">' + icone('alvo') + '<div><b>Metas ainda não definidas</b><p>Quando as metas do mês forem definidas (verba, leads, vendas, faturamento, CPL, ROAS...), este bloco mostra quanto já foi atingido e a projeção até o fim do mês. As cores das colunas acima também passam a seguir as referências.</p></div></div>';
-      } else {
-        var Mm = somar(linhas, diasDoPeriodo(mesM), funil, 'geral');
-        h += '<div class="h-metas">' + metasMes.filter(function (m) { return KPIS[m.kpi]; }).map(function (m) {
-          var real = KPIS[m.kpi].v(Mm), alvo = +m.valor, menor = KPIS[m.kpi].sentido === 'menor';
-          var at = real == null || !alvo ? null : (menor ? alvo / real : real / alvo);
-          var aditivo = ADITIVOS.indexOf(m.kpi) >= 0;
-          var proj = aditivo && real != null && diasRest && diasFeitos ? real / diasFeitos * diasTotal : null;
-          var projAt = proj != null && alvo ? proj / alvo : null;
-          var ideal = aditivo && diasTotal && diasRest ? alvo * diasFeitos / diasTotal : null;
-          var sub = at == null ? '-' : nf0.format(at * 100) + '% da meta';
-          if (aditivo && diasTotal) sub += ' · ' + fmtKpi(m.kpi, alvo / diasTotal) + ' por dia útil';
-          if (ideal != null) sub += ' · ideal até hoje ' + fmtKpi(m.kpi, ideal) + (real != null ? (real >= ideal ? ' (adiantado)' : ' (faltam ' + fmtKpi(m.kpi, ideal - real) + ')') : '');
-          if (proj != null) sub += ' · no ritmo atual fecha em ' + fmtKpi(m.kpi, proj) + ' (' + nf0.format(projAt * 100) + '%)';
-          if (aditivo && diasRest && real != null && alvo > real) sub += ' · precisa de ' + fmtKpi(m.kpi, (alvo - real) / diasRest) + ' por dia útil';
-          return '<div class="h-meta-item"><span class="h-item-rot">' + esc(KPIS[m.kpi].rot) + '</span><span class="h-item-val">' + esc(fmtKpi(m.kpi, real)) + ' <small>de ' + esc(fmtKpi(m.kpi, alvo)) + '</small></span>' +
-            '<div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round((at || 0) * 100)) + '%"></div>' +
-            (ideal != null && alvo ? '<div class="regua-ideal" style="left:' + Math.min(100, Math.round(ideal / alvo * 100)) + '%" title="Ideal até hoje (dias úteis)"></div>' : '') +
-            (projAt != null ? '<div class="regua-marco" style="left:' + Math.min(100, Math.round(projAt * 100)) + '%" title="Onde fecha no ritmo atual"></div>' : '') + '</div>' +
-            '<span class="h-item-sub">' + esc(sub) + '</span></div>';
-        }).join('') + '</div>';
-        var metaFat = metasMes.filter(function (m) { return m.kpi === 'faturamento'; })[0];
-        if (metaFat) h += funilReversoHtml(+metaFat.valor, Mm, diasFeitos, diasRest);
-      }
-      h += '</section>';
-
       var notas = [];
       if (visao === 'geral' && !semMidia) notas.push('Na visão Geral, os custos dividem a verba pelo total (pago e orgânico). CAC Ads e ROAS Ads usam só as vendas de origem paga; CAC geral e ROAS geral usam todas as vendas.');
       if (visao !== 'organico' && cfg.fuso_meta && cfg.fuso_meta !== cfg.fuso) notas.push('A mídia da Meta segue o fuso de Nova York (2 horas atrás de Brasília). O Pipedrive segue Brasília.');
       if (!linhas.some(function (r) { return r.opp != null; })) notas.push('OPP ainda não aparece: falta atualizar o banco (migration 0008).');
       h += notas.map(function (n) { return '<p class="nota">' + esc(n) + '</p>'; }).join('');
 
+      // faixa de qualidade dos dados (no fim da tela desde 19/12, para a Início abrir na meta)
+      if (ex.qualidade) h += '<a class="h-faixa" href="#/qualidade">' + icone('qualidade') + '<span><b>' + int(ex.qualidade) + ' pendência' + (ex.qualidade > 1 ? 's' : '') + ' nos dados</b> (negócio sem origem, venda sem valor, campanha sem funil...). Corrigir deixa os números desta tela certos.</span><span class="h-faixa-ir">Ver →</span></a>';
+
+
       $('painel').innerHTML = h;
       ligarSelects(telaInicio);
+      ligarGraficos();
       var fc = $('f-comparar');
       if (fc) fc.addEventListener('change', function () { comparar = fc.value; guardar('cic-usa-comparar', comparar); telaInicio(); });
       Array.prototype.forEach.call(document.querySelectorAll('.h-funis tr[data-funil]'), function (tr) {
