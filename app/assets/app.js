@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-19d';
+  var BUILD = '2026-12-19e';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1380,6 +1380,59 @@
   var filtroCallCloser = '';
   var filtroCallVersao = '';   // vazio = a rubrica mais recente
   var buscaCall = '';          // texto da busca; quando tem algo, o período é ignorado
+  var callGrupos = null;       // quais meses e semanas estão abertos na lista
+
+  // A lista cresce todo dia e ler 90 linhas seguidas não ajuda ninguém. Então ela
+  // vem dobrada por mês e, dentro do mês, por semana (segunda a domingo). Tudo
+  // continua numa tabela só, com linhas de grupo no meio: assim as colunas ficam
+  // alinhadas, o que não aconteceria com uma tabela por semana.
+  function segundaDa(isoData) {
+    var d = dataDe(String(isoData).slice(0, 10));
+    var dia = d.getDay();                       // 0 = domingo
+    d.setDate(d.getDate() - (dia === 0 ? 6 : dia - 1));
+    return iso(d);
+  }
+  // usa o rotuloMes de cima (minúsculo, para frases) e só sobe a inicial, que
+  // aqui o rótulo é um título de grupo
+  function tituloMes(ym) {
+    var p = String(ym).split('-');
+    if (!MESES[Number(p[1]) - 1]) return 'Sem data';   // call sem a data preenchida
+    var t = rotuloMes(ym);
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function rotuloSemana(seg) {
+    var d = dataDe(seg);
+    var fim = new Date(d.getTime()); fim.setDate(fim.getDate() + 6);
+    var cur = function (x) {
+      var dd = x.getDate(), mm = x.getMonth() + 1;
+      return (dd < 10 ? '0' : '') + dd + '/' + (mm < 10 ? '0' : '') + mm;
+    };
+    return 'Semana de ' + cur(d) + ' a ' + cur(fim);
+  }
+  // Monta a árvore mês > semana > calls, já na ordem em que as linhas vieram
+  // do banco (mais recente primeiro), sem reordenar nada.
+  function agruparCalls(linhas) {
+    var meses = [], porMes = {};
+    linhas.forEach(function (c) {
+      var dia = String(c.data_call || '').slice(0, 10);
+      if (!dia) { dia = '0000-00-00'; }
+      var ym = dia.slice(0, 7);
+      if (!porMes[ym]) { porMes[ym] = { chave: ym, calls: [], semanas: [], porSem: {} }; meses.push(porMes[ym]); }
+      var m = porMes[ym];
+      m.calls.push(c);
+      var sem = dia === '0000-00-00' ? 'sem-data' : segundaDa(dia);
+      if (!m.porSem[sem]) { m.porSem[sem] = { chave: sem, calls: [] }; m.semanas.push(m.porSem[sem]); }
+      m.porSem[sem].calls.push(c);
+    });
+    return meses;
+  }
+  function resumoGrupo(calls) {
+    var comNota = calls.filter(function (c) { return c.nota_final != null; });
+    var media = comNota.length
+      ? comNota.reduce(function (a, c) { return a + Number(c.nota_final); }, 0) / comNota.length : null;
+    return int(calls.length) + ' call' + (calls.length > 1 ? 's' : '') +
+      (media == null ? '' : ' · nota média ' + nota1(media));
+  }
 
   var RESULTADO_ROT = {
     pago_na_call: 'Pago na call', compromisso_verbal: 'Compromisso verbal',
@@ -1679,8 +1732,8 @@
       h += gapsPersonaHtml(linhas);
       h += campoBusca;
 
-      var corpo = linhas.map(function (c) {
-        return '<tr class="call-linha" data-id="' + c.id + '">' +
+      var linhaCall = function (c, extra) {
+        return '<tr class="call-linha' + (extra ? ' de-grupo' : '') + '" data-id="' + c.id + '"' + (extra || '') + '>' +
           '<td class="data-cel">' + dataBr(c.data_call) + '</td>' +
           '<td class="quebra"><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b></td>' +
           '<td>' + esc(c.closer_nome || '-') + '</td>' +
@@ -1691,15 +1744,88 @@
           '<td>' + esc(rot(PERSONA_ROT, c.persona)) + '</td>' +
           '<td class="call-acoes"><button class="btn-secundario btn-call" data-id="' + c.id + '">Abrir</button>' +
           '<button class="btn-secundario btn-call-pdf" data-id="' + c.id + '" title="Abre a análise pronta para salvar em PDF">PDF</button></td></tr>';
-      }).join('');
+      };
 
-      h += '<div class="tabela-rolagem"><table class="tabela lista"><thead><tr><th>Data</th><th>Lead</th><th>Closer</th>' +
+      var corpo;
+      if (termo) {
+        // Quem busca quer o resultado na cara, não dentro de uma gaveta.
+        corpo = linhas.map(function (c) { return linhaCall(c, false); }).join('');
+      } else {
+        var meses = agruparCalls(linhas);
+        // Primeira vez na tela: abre o mês mais recente e, dentro dele, a semana
+        // mais recente. O resto fica fechado. Depois disso vale o que a pessoa abriu.
+        // Vale também quando a pessoa troca o período ou o closer: se nada do que
+        // está na tela agora estiver aberto, ela cairia numa lista toda fechada.
+        if (!callGrupos) callGrupos = {};
+        var algumAberto = meses.some(function (m) { return callGrupos['m:' + m.chave]; });
+        if (!algumAberto && meses[0]) {
+          callGrupos['m:' + meses[0].chave] = true;
+          if (meses[0].semanas[0]) callGrupos['s:' + meses[0].chave + '|' + meses[0].semanas[0].chave] = true;
+        }
+        var cabecaGrupo = function (titulo, meta, aberto, nivel) {
+          return '<td colspan="7"><button type="button" class="g-btn ' + nivel + '" aria-expanded="' + aberto + '">' +
+            '<span class="cp-seta">›</span><span class="g-titulo">' + esc(titulo) + '</span>' +
+            '<small class="g-meta">' + meta + '</small></button></td>';
+        };
+        corpo = meses.map(function (m) {
+          var idM = 'm:' + m.chave, abertoM = !!callGrupos[idM];
+          var linhasM = '<tr class="linha-grupo linha-mes' + (abertoM ? ' aberta' : '') + '" data-g="' + esc(idM) + '">' +
+            cabecaGrupo(tituloMes(m.chave), resumoGrupo(m.calls), abertoM, "n-mes") + '</tr>';
+          linhasM += m.semanas.map(function (s) {
+            var idS = 's:' + m.chave + '|' + s.chave, abertoS = !!callGrupos[idS];
+            var rotS = s.chave === 'sem-data' ? 'Sem data' : rotuloSemana(s.chave);
+            var h2 = '<tr class="linha-grupo linha-semana' + (abertoS ? ' aberta' : '') + '" data-g="' + esc(idS) +
+              '" data-pai="' + esc(idM) + '"' + (abertoM ? '' : ' hidden') + '>' +
+              cabecaGrupo(rotS, resumoGrupo(s.calls), abertoS, 'n-semana') + '</tr>';
+            h2 += s.calls.map(function (c) {
+              return linhaCall(c, ' data-pai="' + esc(idS) + '" data-avo="' + esc(idM) + '"' +
+                (abertoM && abertoS ? '' : ' hidden'));
+            }).join('');
+            return h2;
+          }).join('');
+          return linhasM;
+        }).join('');
+      }
+
+      // larguras fixas: sem elas as colunas mudavam de lugar a cada grupo aberto
+      // ou fechado, porque a tabela se remedia pelo conteúdo que está visível
+      h += '<div class="tabela-rolagem"><table class="tabela lista t-calls' + (termo ? '' : ' agrupada') + '">' +
+        '<thead><tr><th>Data</th><th>Lead</th><th>Closer</th>' +
         '<th class="n">Nota</th>' +
         '<th>Resultado</th><th>Persona</th><th></th></tr></thead><tbody>' +
         corpo + '</tbody></table></div>';
 
       $('painel').innerHTML = h;
       ligarTudo();
+
+      // Abrir e fechar os grupos mexe só na classe das linhas, sem refazer a
+      // consulta nem remontar a tabela: fechar um mês com 60 calls é instantâneo.
+      // Fechar o mês esconde as semanas dele e as calls das semanas; reabrir
+      // devolve cada semana como ela estava, em vez de abrir tudo.
+      var pintarGrupos = function () {
+        Array.prototype.forEach.call(document.querySelectorAll('tr.linha-semana'), function (tr) {
+          tr.hidden = !callGrupos[tr.dataset.pai];
+          tr.classList.toggle('aberta', !!callGrupos[tr.dataset.g]);
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('tr.call-linha.de-grupo'), function (tr) {
+          tr.hidden = !(callGrupos[tr.dataset.avo] && callGrupos[tr.dataset.pai]);
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('tr.linha-grupo'), function (tr) {
+          var aberto = !!callGrupos[tr.dataset.g];
+          tr.classList.toggle('aberta', aberto);
+          var b = tr.querySelector('.g-btn');
+          if (b) b.setAttribute('aria-expanded', String(aberto));
+        });
+      };
+      Array.prototype.forEach.call(document.querySelectorAll('tr.linha-grupo'), function (tr) {
+        tr.addEventListener('click', function () {
+          var g = tr.dataset.g;
+          callGrupos[g] = !callGrupos[g];
+          tr.classList.toggle('aberta', !!callGrupos[g]);
+          pintarGrupos();
+        });
+      });
+
       Array.prototype.forEach.call(document.querySelectorAll('.btn-call'), function (b) {
         b.addEventListener('click', function () { callAberta = Number(b.dataset.id); telaCallDetalhe(callAberta); });
       });
