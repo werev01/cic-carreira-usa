@@ -244,3 +244,9 @@
 .pp .p-alav .p-alav-hoje {margin-top: 8px; font-weight: 600; color: var(--whiskey);}
 .pp .p-alav-fecha {margin: 14px 0 0; font-size: 14px; font-weight: 600; color: var(--navy);}
 @media (max-width: 900px) { .pp .p-alavs {grid-template-columns: 1fr;} }
+.pp .p-alav-topo {margin: 0 0 16px;}
+.pp .p-alav-tit {margin: 0; font-family: var(--f-titulo); font-size: 22px; line-height: 1.3; color: var(--navy);}
+.pp .p-alav-fatos {display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0;}
+.pp .p-alav-fatos span {padding: 3px 10px; border-radius: 999px; background: var(--linen); font-size: 12.5px; color: var(--navy); font-variant-numeric: tabular-nums;}
+.pp .p-alav-sub {margin: 10px 0 0; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: var(--whiskey);}
+.pp .p-alav .p-alav-nota {display: block; margin-top: 6px; font-size: 11.5px; color: var(--texto-2);}

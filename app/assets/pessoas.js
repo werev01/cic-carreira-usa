@@ -739,29 +739,38 @@
     var DG = [{ nome: 'Abaixo do piso', min: 0, pct: D.faixas.length ? N(D.faixas[0].comissao_pct) : 0, bonus: false }].concat(D.faixas.map(function (x) { return { nome: x.degrau, min: N(x.faturamento_min), pct: N(x.comissao_pct), bonus: !!x.libera_bonus }; }));
     var ix = function (v) { var k = 0; DG.forEach(function (d, i) { if (v >= d.min) k = i; }); return k; };
     var ia = ix(f), atual = DG[ia], prox = DG[ia + 1], ip = ix(proj || f);
-    var nf0 = function (v) { return String(Math.round(v)); };
     var minhas = function (cat) { return pendencias().filter(function (x) { return x[0] === cat && daPessoa(x, id); }); };
     var cards = [];
     var add = function (tit, corpo, hoje) { cards.push('<div class="p-alav"><b>' + tit + '</b><p>' + corpo + '</p>' + (hoje ? '<p class="p-alav-hoje">' + hoje + '</p>' : '') + '</div>'); };
 
     // abertura: o momento do mês
     var lider = D.closers.every(function (o) { var r = linhaPer(o.id, p.ini, p.fim); return o.id === id || !r || N(r.faturamento) <= f; }) && f > 0;
-    var restam = dr ? 'Faltam ' + dr + pl(dr, ' dia útil', ' dias úteis') : '';
-    var abre = nome + ', ' + int(vendas) + pl(vendas, ' venda', ' vendas') + ' e ' + usd0(f) + ' no mês' + (lider ? ', o maior faturamento do time.' : '.');
-    if (!vendas) abre = nome + ', o mês ainda não tem venda sua. ' + (restam ? restam + ' e uma venda muda o clima. A primeira é a mais difícil: vai buscar.' : '');
-    else if (ia === 0) abre += (lider ? ' E mesmo assim você está abaixo do piso. ' : ' Você ainda está abaixo do piso. ') + (restam ? restam + ': dá para virar, mas não no ritmo de hoje.' : '');
-    else if (ip > ia) abre += ' Você está em ' + atual.nome + ' e, no ritmo atual, termina em ' + DG[ip].nome + '. Bom. Agora acelera, porque dá para ir além.';
-    else abre += ' Você está em ' + atual.nome + ' e, no ritmo atual, fica aí. ' + (dr ? 'Faltam ' + dr + pl(dr, ' dia útil', ' dias úteis') + ' para mudar isso.' : '');
+    var restam = dr ? dr + pl(dr, ' dia útil', ' dias úteis') : '';
+    var fatos = [int(vendas) + pl(vendas, ' venda', ' vendas'), usd0(f) + ' no mês', ia === 0 ? 'abaixo do piso' : 'degrau ' + atual.nome].concat(restam ? ['faltam ' + restam] : []);
+    var titulo, sub;
+    if (!vendas) { titulo = nome + ', o mês ainda não tem venda sua.'; sub = 'Uma venda muda o clima. A primeira é a mais difícil: vai buscar hoje.'; }
+    else if (ia === 0) {
+      titulo = lider ? nome + ', maior faturamento do time e ainda abaixo do piso.' : nome + ', você ainda está abaixo do piso.';
+      sub = (restam ? 'Dá para virar, mas não no ritmo de hoje. ' : '') + 'Ninguém fica abaixo do piso por falta de oportunidade: escolhe uma alavanca, faz hoje e vê o número mexer.';
+    } else if (ip > ia) { titulo = nome + ', você está em ' + atual.nome + ' e, no ritmo atual, termina em ' + DG[ip].nome + '.'; sub = 'Bom. Agora acelera, porque dá para ir além: escolhe uma alavanca e não larga até o fim do mês.'; }
+    else { titulo = nome + ', você está em ' + atual.nome + ' e, no ritmo atual, fica aí.'; sub = 'Você já provou que sabe vender. Escolhe uma alavanca e não larga até o fim do mês.'; }
 
     // 1. próximo degrau e o degrau em que a taxa sobe
     if (prox) {
       var falta = prox.min - f, nv = vend(falta);
       var sobe = DG.filter(function (d, i) { return i > ia && d.pct > atual.pct; })[0];
       var txt = 'Faltam <strong>' + usd0(falta) + '</strong> para ' + esc(prox.nome) + ': ' + nv + pl(nv, ' venda', ' vendas') + ' no ticket de ' + usd0(mt) + (dr ? ', ' + (nv / dr).toFixed(1).replace('.', ',') + ' por dia útil.' : '.');
-      if (sobe && atual.pct) {
-        var nb = vend(sobe.min - f);
-        txt += ' Em ' + esc(sobe.nome) + ' (' + usd0(sobe.min) + ', faltam ' + nb + pl(nb, ' venda', ' vendas') + ') a taxa sobe de ' + pct2(atual.pct) + ' para ' + pct2(sobe.pct) + ' sobre o mês inteiro: <strong>' + nf0(100 * (sobe.pct / atual.pct - 1)) + '% a mais de comissão</strong> sobre tudo o que você vender no mês.';
+      // em reais, na mesma conta da barra de degraus acima: taxa × (65% do faturamento em cash) × câmbio
+      var rs = function (fat, taxa) { return brl(Math.round(taxa * fat * cashP * cb)).replace(/,\d\d$/, ''); };
+      var cPx = prox.pct * prox.min * cashP * cb;
+      txt += ' Chegando em ' + esc(prox.nome) + ', sua comissão vai a cerca de <strong>' + rs(prox.min, prox.pct) + '</strong>.';
+      if (sobe && sobe !== prox) {
+        var nb = vend(sobe.min - f), cSb = sobe.pct * sobe.min * cashP * cb;
+        txt += ' Em ' + esc(sobe.nome) + ' (' + usd0(sobe.min) + ', faltam ' + nb + pl(nb, ' venda', ' vendas') + ') a taxa sobe de ' + pct2(atual.pct) + ' para ' + pct2(sobe.pct) + ' sobre o mês inteiro e ela vai a <strong>' + rs(sobe.min, sobe.pct) + '</strong>: <strong>' + brl(Math.round(cSb - cPx)).replace(/,\d\d$/, '') + ' a mais no seu bolso</strong>.';
+      } else if (sobe === prox && atual.pct) {
+        txt += ' A taxa sobe de ' + pct2(atual.pct) + ' para ' + pct2(prox.pct) + ' sobre o mês inteiro.';
       }
+      txt += ' <span class="p-alav-nota">Comissão na mesma conta da barra acima: ' + Math.round(cashP * 100) + '% do faturamento em cash, câmbio de R$ ' + cb.toFixed(2).replace('.', ',') + '.</span>';
       add('O próximo degrau está a ' + nv + pl(nv, ' venda', ' vendas'), txt, 'Cada venda conta. Quem decide o degrau é você, não o calendário.');
     }
 
@@ -818,8 +827,9 @@
     }
 
     if (!cards.length) return '';
-    return secao('Suas alavancas', 'O que mais mexe na sua comissão agora', '<p class="p-alav-abre">' + esc(abre) + '</p><div class="p-alavs">' + cards.slice(0, 6).join('') + '</div>' +
-      '<p class="p-alav-fecha">' + (ia === 0 ? 'Ninguém fica abaixo do piso por falta de oportunidade. Escolhe uma alavanca, faz hoje e vê o número mexer.' : 'Você já provou que sabe vender. Agora é escolher uma alavanca e não largar até o fim do mês.') + '</p>');
+    return secao('Suas alavancas', 'O que mais mexe na sua comissão agora',
+      '<div class="p-alav-topo"><p class="p-alav-tit">' + esc(titulo) + '</p><p class="p-alav-fatos">' + fatos.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</p>' +
+      '<p class="p-alav-sub">' + esc(sub) + '</p></div><div class="p-alavs">' + cards.slice(0, 6).join('') + '</div>');
   }
 
   /* Bloco da comissão, reutilizado pela tela Closers do gestor (Japa, 21/12): cartões + barra dos degraus.
