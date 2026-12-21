@@ -253,3 +253,11 @@
 /* Meu desempenho do SDR (21/12) */
 .pp .atv-linha.atv-larga { grid-template-columns: 170px 1fr 56px; }
 .pp .p-sua-parte b { color: var(--navy); font-weight: 600; }
+/* Seu funil (21/12): as etapas numa linha só, com a taxa de passagem */
+.pp .p-funil-kpis { display: grid; grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr)); gap: 10px; }
+.pp .p-funil-kpis .kpi { min-width: 0; padding: 14px 14px; }
+.pp .p-funil-kpis .kpi-sub { display: flex; flex-direction: column; gap: 3px; }
+.pp .p-fk-tx { font-weight: 600; color: var(--navy); }
+.pp .p-fk-cmp { color: var(--texto-2); }
+@media (max-width: 1100px) { .pp .p-funil-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .pp .p-funil-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

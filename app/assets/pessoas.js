@@ -814,11 +814,15 @@
     // 2. seu funil no período
     var eu = somaF(dd.fun.filter(function (x) { return String(x.opcao_id) === id; })), ant = somaF(dd.ant.filter(function (x) { return String(x.opcao_id) === id; }));
     var temAnt = dd.ant.length > 0 && !(s.entrou && aa[0] < s.entrou), liga = eu.ligacoes > 0 || ant.ligacoes > 0;
-    var cmp = function (c) { return temAnt ? hvar(eu[c] - ant[c], int) + ' ' + vsRot : ''; };
-    var cards = [kpi('Leads', int(eu.leads), cmp('leads')), kpi('MQLs', int(eu.mqls), cmp('mqls'))];
-    if (liga) cards.push(kpi('Leads ligados', int(eu.ligados), int(eu.ligacoes) + ' ligações'), kpi('Atendidos', int(eu.atendidos), pct(eu.ligados ? eu.atendidos / eu.ligados : null) + ' dos ligados'), kpi('Conversa +1 min', int(eu.conversados), pct(eu.atendidos ? eu.conversados / eu.atendidos : null) + ' dos atendidos'));
-    cards.push(kpi(soc ? 'Oportunidades' : 'Agendamentos', int(eu.agendamentos), cmp('agendamentos')), kpi('Realizadas', int(eu.realizadas), cmp('realizadas')),
-      kpi('Show-up', eu.agendamentos ? pct(eu.realizadas / eu.agendamentos) : '-', 'realizadas ÷ agend. · ' + int(eu.noshow) + ' no-show'));
+    // uma linha só, na ordem do funil, com a taxa de passagem sobre a etapa anterior e a comparação com o período anterior
+    var cmp = function (c) { return temAnt ? '<span class="p-fk-cmp">' + hvar(eu[c] - ant[c], int) + '</span>' : ''; };
+    var tx = function (a, b, rot) { return '<span class="p-fk-tx">' + (eu[b] ? pct(eu[a] / eu[b]) : '-') + ' ' + rot + '</span>'; };
+    var cards = [kpi('Leads', int(eu.leads), '<span class="p-fk-tx">&nbsp;</span>' + cmp('leads')), kpi('MQLs', int(eu.mqls), tx('mqls', 'leads', 'dos leads') + cmp('mqls'))];
+    if (liga) cards.push(kpi('Leads ligados', int(eu.ligados), tx('ligados', 'mqls', 'dos MQLs') + '<span class="p-fk-cmp">' + int(eu.ligacoes) + ' ligações</span>'),
+      kpi('Atendidos', int(eu.atendidos), tx('atendidos', 'ligados', 'dos ligados') + cmp('atendidos')),
+      kpi('Conversa +1 min', int(eu.conversados), tx('conversados', 'atendidos', 'dos atendidos') + cmp('conversados')));
+    cards.push(kpi(soc ? 'Oportunidades' : 'Agendamentos', int(eu.agendamentos), tx('agendamentos', 'mqls', 'dos MQLs') + cmp('agendamentos')),
+      kpi('Realizadas', int(eu.realizadas), tx('realizadas', 'agendamentos', 'show-up') + '<span class="p-fk-cmp">' + int(eu.noshow) + ' no-show' + (temAnt ? ' · ' + hvar(eu.realizadas - ant.realizadas, int) : '') + '</span>'));
     // gargalo: a etapa em que a pessoa está mais abaixo do time (mínimo de 5 na base)
     // comparação com os SDRs humanos (a IA não tem leads nem ligações); etapas de ligação só para quem liga
     var time = somaF(dd.fun.filter(function (x) { return x.tipo !== 'ia'; })), pior = null;
@@ -829,7 +833,7 @@
       if (r < 0.9 && (!pior || r < pior.r)) pior = { e: e, meu: meu, time: dele, r: r };
     });
     var trava = pior ? banner('<b>Onde você mais perde: ' + esc(pior.e.rot) + '.</b> Você está em ' + pct(pior.meu) + ', o time está em ' + pct(pior.time) + '. ' + esc(pior.e.dica), 'alvo') : '';
-    h += secao('Seu funil', 'mesmos números da tela SDRs, contando leads diferentes no dia de cada evento', '<div class="kpis">' + cards.join('') + '</div>' + trava);
+    h += secao('Seu funil', 'mesmos números da tela SDRs, contando leads diferentes no dia de cada evento' + (temAnt ? '; a seta compara com o ' + (p.tipo === 'semana' ? 'mesmo trecho da semana anterior' : 'mesmo trecho do mês anterior') : ''), '<div class="kpis p-funil-kpis" style="--n:' + cards.length + '">' + cards.join('') + '</div>' + trava);
     // 3. suas atividades no Pipedrive
     var at = dd.atv.filter(function (x) { return String(x.opcao_id) === id && x.feitas > 0; }).sort(function (a, b) { return b.feitas - a.feitas; });
     var max = at.length ? at[0].feitas : 0, tA = at.reduce(function (a, x) { return a + x.feitas; }, 0), sis = dd.atv.filter(function (x) { return String(x.opcao_id) === id; }).reduce(function (a, x) { return a + x.pelo_sistema; }, 0);
