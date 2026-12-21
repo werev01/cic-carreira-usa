@@ -33,7 +33,8 @@
     // atividades do Pipedrive (tabela pipedrive_atividades, sincronizada a cada 10 min)
     usuarioSdr: { 339: 29053334, 120: 29018607 },   // opcao_id do SDR -> usuário do Pipedrive (closers vêm da tabela closers)
     tiposReuniao: ['reuniao_realizada', 'meeting', '2_call', 'prazo', 'noshow'],   // não são follow-up
-    tiposCall: ['reuniao_realizada', '2_call'],   // dão o horário da call ("Reunião Agendada" é só o registro do momento do agendamento)
+    tiposCall: ['reuniao_realizada', '2_call'],
+    tipoPrimeiraCall: 'reuniao_realizada',   // meta de reuniões do dia: só a 1ª reunião   // dão o horário da call ("Reunião Agendada" é só o registro do momento do agendamento)
     rotAtividade: { task: 'Tarefa', investigacao_de_perfil: 'Investigação de perfil', call: 'Ligação', ligacao_wpp: 'Ligação WhatsApp', ligacao_atendida__qualific: 'Ligação atendida', deadline: 'WhatsApp', social_selling: 'Social Selling', email: 'E-mail', lunch: 'Follow-up', pagar: 'Pagar', justcall_sms: 'SMS' },
     minSessoesDia: 4                 // RCF do closer: mínimo de sessões estratégicas por dia
   };
@@ -219,7 +220,7 @@
       q(sb.from('vw_qualidade').select('negocio_id,titulo,quando,detalhe').eq('alerta', 'reuniao_sem_marcacao').limit(2000)),
       q(sb.from('vw_calls').select('*').gte('data_call', ini).order('data_call', { ascending: false }).limit(2000)).catch(function () { return []; }),
       Promise.all(periodosBase(hoje0).map(function (p) { return q(sb.rpc('closer_periodo', { p_ini: p[0], p_fim: p[1] })).then(function (rows) { return [p[0] + '|' + p[1], rows]; }); })),
-      q(sb.from('vw_atividades').select('id,tipo,assunto,negocio_id,owner_id,closer_opcao,data,inicio_em,hora_brt,data_brt,feita,meet_url,lead').or('feita.eq.false,data.gte.' + soma(hoje0, -3)).limit(10000)).catch(function () { return []; }),
+      q(sb.from('vw_atividades').select('id,tipo,assunto,negocio_id,owner_id,closer_opcao,data,inicio_em,hora_brt,data_brt,feita,meet_url,lead,pessoa_id').or('feita.eq.false,data.gte.' + soma(hoje0, -3)).limit(10000)).catch(function () { return []; }),
       q(sb.from('pessoas_checklist').select('pessoa_opcao,item').eq('dia', hoje0)).catch(function () { return []; }),
       q(sb.from('pessoas_combinados').select('id,pessoa_opcao,texto,feito,feito_em,criado_em').is('excluido_em', null).order('criado_em')).catch(function () { return []; })
     ]).then(function (rr) {
@@ -366,8 +367,10 @@
   /* ---------- SDR e Social Seller (Japa, 21/12): agenda do time, tarefas da IA, estagnados ---------- */
   function metaDoDia(d) { if (D.naoUteis.indexOf(d) >= 0) return 0; var w = dataDe(d).getDay(); return w === 0 ? 0 : (w === 6 ? OPC.metaReunioesDia.sabado : OPC.metaReunioesDia.util); }
   function proxDiaMeta(d) { var x = soma(d, 1); for (var i = 0; i < 10 && !metaDoDia(x); i++) x = soma(x, 1); return x; }
-  // reuniões na agenda dos closers no dia: atividades de call (Reunião Realizada e 2ª reunião) com a data do dia, feitas ou não
-  function agendaDoDia(d) { var s = {}; (D.ativ || []).forEach(function (a) { if (OPC.tiposCall.indexOf(a.tipo) >= 0 && a.negocio_id && (a.data_brt || a.data) === d) s[a.negocio_id] = 1; }); return Object.keys(s).length; }
+  // reuniões na agenda dos closers no dia (Japa, 21/12): só a 1ª reunião (atividade "Reunião Realizada", que os fluxos do
+  // TidyCal e da IA SDR criam junto com o evento da agenda Google), feita ou não, uma por lead (o mesmo lead com negócios
+  // duplicados conta uma vez). No-show conta: a reunião ocupou a agenda.
+  function agendaDoDia(d) { var s = {}; (D.ativ || []).forEach(function (a) { if (a.tipo === OPC.tipoPrimeiraCall && (a.data_brt || a.data) === d && (a.pessoa_id || a.negocio_id)) s[a.pessoa_id ? 'p' + a.pessoa_id : 'n' + a.negocio_id] = 1; }); return Object.keys(s).length; }
   function tarefasIA(id) {
     var u = OPC.usuarioSdr[id], conf = [], esp = [];
     (D.ativ || []).forEach(function (a) {
