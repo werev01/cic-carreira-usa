@@ -1048,3 +1048,18 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .tabela.c-tabela .vg-tx { display: block; font-size: 11px; color: var(--texto-2); font-weight: 400; }
 .tabela.c-tabela thead th span { display: block; font-size: 10.5px; font-weight: 400; color: var(--texto-2); }
 .tabela.c-tabela .sdr-esf { border-left: 1px solid var(--grey); }
+/* tela SDRs (21/12 e): barras deitadas das atividades e origem das calls */
+.atv-leg { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 14px; font-size: 13px; color: var(--texto-2); }
+.atv-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.atv-leg b { color: var(--navy); font-weight: 600; }
+.atv-leg-tot { margin-left: auto; }
+.atv-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px 32px; }
+.atv-grupo { display: flex; flex-direction: column; gap: 6px; }
+.atv-tipo { font-size: 13px; color: var(--navy); font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid #eee8e6; }
+.atv-tipo b { float: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.atv-linha { display: grid; grid-template-columns: 90px 1fr 48px; align-items: center; gap: 10px; font-size: 12.5px; }
+.atv-nome { color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atv-trilho { height: 14px; background: #f3eeec; border-radius: 3px; overflow: hidden; }
+.atv-barra { display: block; height: 100%; border-radius: 3px; min-width: 0; }
+.atv-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--navy); }
+.h-item-sub.sdr-orig b { color: var(--navy); font-weight: 600; }

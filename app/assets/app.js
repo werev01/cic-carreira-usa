@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-21d';
+  var BUILD = '2026-12-21e';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -2097,127 +2097,144 @@
       '<p><b>Leads ligados:</b> telefones diferentes que receberam ligação de saída do SDR no JustCall. <b>Atendidos:</b> atendeu e conversou ' + at + ' s ou mais (abaixo disso é caixa postal ou o lead desligou). <b>Conversa +1 min:</b> conversa de ' + co + ' s ou mais.</p>' +
       '<p><b>Agendamentos:</b> negócios com o SDR em Pré Vendas da Reunião, pelo dia em que foram agendados. A taxa é sobre os MQLs. <b>Realizadas:</b> Reunião Realizada = Sim, pelo dia da reunião.</p>' +
       '<p><b>Ligações</b> é o total de discagens (um lead pode receber várias). Tempo médio = média das conversas de +1 min.</p>' +
-      '<p>A IA SDR aparece só para comparação, fora do total do time, e só tem agendamentos e realizadas.</p>';
+      '<p>A IA SDR entra no total e só tem agendamentos e realizadas (não tem leads nem ligações próprias).</p>';
     INFOS.sdrAtiv = '<b>Atividades concluídas no Pipedrive</b>' +
       '<p>Atividades do SDR (dono da atividade) marcadas como feitas, pelo dia em que foram concluídas. O tipo WhatsApp é a cadência de mensagens de pré-vendas; serve como termômetro do trabalho no WhatsApp.</p>' +
       '<p><b>Fechadas pelo sistema</b> não contam no total: são as que a limpeza automática concluiu quando o negócio foi perdido, ganho ou agendado (até 2 minutos do evento). Ligação, SMS e reuniões já nascem concluídas e sempre contam.</p>';
     INFOS.sdrReat = '<b>Reativação de base</b>' +
-      '<p><b>Reativação</b> = negócio com origem "Ativação de Base" no Pipedrive, creditado a quem está em Pré Vendas da Reunião (SDR, IA ou closer). Agendamentos e realizadas pelo dia do evento; vendas e faturamento pelo dia do ganho.</p>' +
-      '<p><b>Lead antigo que voltou:</b> agendamento de outro funil cujo telefone já estava na base antiga (Clint). O lead voltou por um formulário ou isca; não é reativação feita pelo time, por isso fica separado.</p>';
+      '<p><b>Reativação</b> = negócio com origem "Ativação de Base" no Pipedrive, creditado a quem está em Pré Vendas da Reunião (SDR, IA ou closer). Agendamentos e realizadas pelo dia do evento; vendas e faturamento pelo dia do ganho.</p>';
   }
   function telaSdrs() {
     painelMsg('Carregando...');
     var per = periodoAtual();
-    Promise.all([rpcSdr('sdr_funil', per), rpcSdr('sdr_atividades', per), rpcSdr('reativacao_periodo', per)]).then(function (res) {
-      var fun = res[0], atv = res[1], reat = res[2];
+    Promise.all([rpcSdr('sdr_funil', per), rpcSdr('sdr_atividades', per), rpcSdr('reativacao_periodo', per),
+                 rpcSdr('realizadas_periodo', per), carregarClosers(per)]).then(function (res) {
+      var fun = res[0], atv = res[1], reat = res[2], real = res[3], cls = res[4];
       infosSdr();
       var h = '<div class="painel-cabeca">' + seletorPeriodo() + '</div>';
       var tot = fun.filter(function (x) { return x.dia == null; });
       var hum = tot.filter(function (x) { return x.tipo !== 'ia'; }), ias = tot.filter(function (x) { return x.tipo === 'ia'; });
-      var th = somaFunil(hum);
-      // cartões do time (sem a IA)
+      var th = somaFunil(tot), tia = somaFunil(ias);   // total com a IA (Japa, 21/12)
       h += '<p class="periodo">' + esc(rotuloPeriodo(per)) + '</p><div class="kpis">' +
         kpiSdr('Leads', int(th.leads), int(th.mqls) + ' MQLs (' + pct(div(th.mqls, th.leads)) + ')') +
         kpiSdr('Leads ligados', int(th.ligados), int(th.ligacoes) + ' ligações no total') +
         kpiSdr('Conversa +1 min', int(th.conversados), pct(div(th.conversados, th.ligados)) + ' dos leads ligados') +
-        kpiSdr('Agendamentos', int(th.agendamentos), th.a_realizar ? int(th.a_realizar) + ' ainda por acontecer' : pct(div(th.agendamentos, th.mqls)) + ' dos MQLs') +
-        kpiSdr('Realizadas', int(th.realizadas), int(th.noshow) + ' no-show') + '</div>';
+        kpiSdr('Agendamentos', int(th.agendamentos), (ias.length ? int(tia.agendamentos) + ' da IA · ' : '') + (th.a_realizar ? int(th.a_realizar) + ' por acontecer' : pct(div(th.agendamentos, th.mqls)) + ' dos MQLs')) +
+        kpiSdr('Realizadas', int(th.realizadas), (ias.length ? int(tia.realizadas) + ' da IA · ' : '') + int(th.noshow) + ' no-show') + '</div>';
+      h += blocoMetaCalls(real, cls, per);
       // 1. funil por SDR
       h += '<section class="bloco"><header class="vg-cabeca"><h2>Funil por SDR</h2> ' + botaoInfo('sdrFunil', 'Como ler o funil dos SDRs') + '</header>';
       if (!tot.length) h += '<p class="painel-msg">Nenhum número de SDR neste período.</p>';
       else h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela sdr-funil">' + cabFunil('SDR') + '<tbody>' +
         hum.map(function (x) { return linhaFunil(esc(x.nome), x, '', false); }).join('') +
-        (hum.length > 1 ? linhaFunil('Total do time', th, 'vg-total', false) : '') +
-        ias.map(function (x) { return linhaFunil(esc(x.nome) + '<br><small>comparação, fora do total</small>', x, 'c-ia', true); }).join('') +
+        ias.map(function (x) { return linhaFunil(esc(x.nome), x, '', true); }).join('') +
+        (tot.length > 1 ? linhaFunil('Total' + (ias.length ? ' <small>(com a IA)</small>' : ''), th, 'vg-total', false) : '') +
         '</tbody></table></div>';
       h += '</section>';
       // 2. atividades por tipo
       h += blocoAtividades(atv);
       // 3. reativação
       h += blocoReativacao(reat);
-      // 4. dia a dia do time
-      h += blocoDiasSdr(fun.filter(function (x) { return x.dia != null && x.tipo !== 'ia'; }), atv.filter(function (x) { return x.dia != null; }));
       var s = fun.length && fun[0].sincronizado_em;
       h += '<p class="nota">Ligações do JustCall atualizadas de hora em hora' + (s ? ' (última atualização ' + esc(new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + ')' : '') + '. Pipedrive a cada 10 minutos.</p>';
       $('painel').innerHTML = h;
       ligarPeriodo(telaSdrs);
+      ligarGraficos();
     }, painelErro);
   }
+  // Meta de calls realizadas (Japa, 21/12): meta = soma das metas de calls dos closers no período (proporcional aos dias
+  // úteis, closer_periodo); real = todas as calls realizadas da empresa pelo dia da reunião, venha de quem agendou.
+  function blocoMetaCalls(real, cls, per) {
+    var closers = cls.filter(function (x) { return x.opcao_id != null; }), base = closers[0];
+    var meta = closers.reduce(function (a, x) { return a + (N(x.meta_calls) || 0); }, 0);
+    var tot = real.reduce(function (a, x) { return a + x.realizadas; }, 0);
+    var orig = {}, ordem = {};
+    real.forEach(function (x) { orig[x.quem] = (orig[x.quem] || 0) + x.realizadas; ordem[x.quem] = x.ordem; });
+    INFOS.sdrMeta = '<b>Meta de calls realizadas</b>' +
+      '<p><b>Meta:</b> a soma das metas de calls realizadas dos closers, a mesma da tela Closers. Fora do mês cheio, ela é proporcional aos dias úteis do período.</p>' +
+      '<p><b>Real:</b> todas as calls realizadas da empresa (Reunião Realizada = Sim), pelo dia da reunião, venha de quem agendou: SDRs, IA SDR, closers ou outros. A divisão por origem fica embaixo da barra.</p>' +
+      '<p><b>Ideal até hoje:</b> a meta dividida pelos dias úteis, até hoje. <b>Ritmo:</b> onde o mês fecha se continuar no ritmo dos dias úteis que já passaram. Fim de semana e feriado contam no dia útil anterior.</p>';
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Meta de calls realizadas</h2> ' + botaoInfo('sdrMeta', 'Como a meta de calls é contada') + '</header>';
+    if (!base || !meta) return h + '<p class="painel-msg">Sem meta de calls dos closers cadastrada neste período.</p></section>';
+    var porDia = {}, rows = [], ultimoUtil = null;
+    diasEntre(per.ini, per.fim).forEach(function (d) { porDia[d] = 0; });
+    real.forEach(function (x) { var d = String(x.dia).slice(0, 10); if (porDia[d] != null) porDia[d] += x.realizadas; });
+    Object.keys(porDia).sort().forEach(function (d) {
+      if (diaUtil(d)) { ultimoUtil = { dia: d, util: true, calls: porDia[d] }; rows.push(ultimoUtil); }
+      else if (ultimoUtil) ultimoUtil.calls += porDia[d];
+      else rows.push({ dia: d, util: false, calls: porDia[d] });
+    });
+    var du = N(base.dias_uteis), dd = N(base.dias_decorridos), dr = N(base.dias_restantes);
+    var idl = du && dr ? meta * dd / du : null;
+    var pj = dr === 0 ? tot : (dd ? tot / dd * du : null);
+    h += '<div class="c-graficos">' + graficoRitmo('Calls realizadas acumuladas (empresa)', rows, 'calls', meta, du, false, { W: 1000, H: 280 }) + '</div>';
+    var sub = nf0.format(tot / meta * 100) + '% da meta' +
+      (idl != null ? ' · traço tracejado: ideal até hoje (' + int(Math.round(idl)) + ')' : '') +
+      (pj != null && dr ? ' · traço cheio: onde fecha no ritmo atual (' + int(Math.round(pj)) + ')' : '');
+    h += '<div class="h-metas"><div class="h-meta-item"><span class="h-item-rot">Calls realizadas</span><span class="h-item-val">' + int(tot) + ' <small>de ' + int(meta) + '</small></span>' +
+      '<div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(tot / meta * 100)) + '%"></div>' +
+      (idl != null ? '<div class="regua-ideal" style="left:' + Math.min(100, Math.round(idl / meta * 100)) + '%" title="Ideal até hoje (dias úteis)"></div>' : '') +
+      (pj != null && dr ? '<div class="regua-marco" style="left:' + Math.min(100, Math.round(pj / meta * 100)) + '%" title="Onde fecha no ritmo atual"></div>' : '') + '</div>' +
+      '<span class="h-item-sub">' + esc(sub) + '</span>' +
+      (tot ? '<span class="h-item-sub sdr-orig">Quem agendou: ' + Object.keys(orig).sort(function (a, b) { return (ordem[a] - ordem[b]) || (orig[b] - orig[a]); }).map(function (k) { return esc(k) + ' <b>' + int(orig[k]) + '</b>'; }).join(' · ') + '</span>' : '') +
+      '</div></div>';
+    return h + '</section>';
+  }
+  // Barras deitadas (Japa, 21/12): um grupo por tipo (o tipo com mais atividades primeiro) e, dentro dele,
+  // uma barra por SDR, de quem mais concluiu para quem menos. Escala única para comparar os tipos.
+  var CORES_SDR = ['var(--navy)', 'var(--whiskey)', '#8a9bb0', '#c9a27e', '#5f6f62'];
   function blocoAtividades(atv) {
     var p = atv.filter(function (x) { return x.dia == null; });
-    var pessoas = [], tipos = [], v = {}, sis = {}, ptot = {}, ttot = {};
+    var pessoas = [], v = {}, sis = {}, ptot = {}, ttot = {};
     p.forEach(function (x) {
       if (pessoas.indexOf(x.nome) < 0) pessoas.push(x.nome);
-      if (!v[x.rotulo]) { v[x.rotulo] = {}; tipos.push(x.rotulo); }
+      v[x.rotulo] = v[x.rotulo] || {};
       v[x.rotulo][x.nome] = (v[x.rotulo][x.nome] || 0) + x.feitas;
       sis[x.nome] = (sis[x.nome] || 0) + x.pelo_sistema;
       ptot[x.nome] = (ptot[x.nome] || 0) + x.feitas;
       ttot[x.rotulo] = (ttot[x.rotulo] || 0) + x.feitas;
     });
-    tipos = tipos.filter(function (t) { return ttot[t] > 0; }).sort(function (a, b) { return ttot[b] - ttot[a]; });
+    pessoas.sort(function (a, b) { return (ptot[b] || 0) - (ptot[a] || 0); });
+    var cor = {}; pessoas.forEach(function (n, i) { cor[n] = CORES_SDR[i % CORES_SDR.length]; });
+    var tipos = Object.keys(ttot).filter(function (t) { return ttot[t] > 0; }).sort(function (a, b) { return ttot[b] - ttot[a]; });
     var h = '<section class="bloco"><header class="vg-cabeca"><h2>Atividades concluídas no Pipedrive</h2> ' + botaoInfo('sdrAtiv', 'Como as atividades são contadas') + '</header>';
-    if (!pessoas.length) return h + '<p class="painel-msg">Nenhuma atividade concluída neste período.</p></section>';
-    var multi = pessoas.length > 1, tg = 0, sg = 0;
-    pessoas.forEach(function (n) { tg += ptot[n] || 0; sg += sis[n] || 0; });
-    h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Tipo</th>' + pessoas.map(function (n) { return '<th>' + esc(n) + '</th>'; }).join('') + (multi ? '<th>Total</th>' : '') + '</tr></thead><tbody>' +
-      tipos.map(function (t) { return '<tr><th>' + esc(t) + '</th>' + pessoas.map(function (n) { return '<td>' + int(v[t][n] || 0) + '</td>'; }).join('') + (multi ? '<td>' + int(ttot[t]) + '</td>' : '') + '</tr>'; }).join('') +
-      '<tr class="vg-total"><th>Total</th>' + pessoas.map(function (n) { return '<td>' + int(ptot[n] || 0) + '</td>'; }).join('') + (multi ? '<td>' + int(tg) + '</td>' : '') + '</tr>' +
-      '<tr class="c-ia"><th>Fechadas pelo sistema <small>(não contam)</small></th>' + pessoas.map(function (n) { return '<td>' + int(sis[n] || 0) + '</td>'; }).join('') + (multi ? '<td>' + int(sg) + '</td>' : '') + '</tr>' +
-      '</tbody></table></div></section>';
-    return h;
+    if (!tipos.length) return h + '<p class="painel-msg">Nenhuma atividade concluída neste período.</p></section>';
+    var max = 0; tipos.forEach(function (t) { pessoas.forEach(function (n) { max = Math.max(max, v[t][n] || 0); }); });
+    var tg = pessoas.reduce(function (a, n) { return a + (ptot[n] || 0); }, 0);
+    h += '<div class="atv-leg">' + pessoas.map(function (n) { return '<span><i style="background:' + cor[n] + '"></i>' + esc(n) + ' <b>' + int(ptot[n] || 0) + '</b></span>'; }).join('') +
+      '<span class="atv-leg-tot">Total <b>' + int(tg) + '</b></span></div><div class="atv-grade">';
+    h += tipos.map(function (t) {
+      var ord = pessoas.slice().sort(function (a, b) { return (v[t][b] || 0) - (v[t][a] || 0); });
+      return '<div class="atv-grupo"><div class="atv-tipo">' + esc(t) + ' <b>' + int(ttot[t]) + '</b></div>' + ord.map(function (n) {
+        var q = v[t][n] || 0;
+        return '<div class="atv-linha" title="' + esc(n + ': ' + q + ' ' + t) + '"><span class="atv-nome">' + esc(n) + '</span><span class="atv-trilho"><span class="atv-barra" style="width:' +
+          (max ? (q / max * 100).toFixed(1) : 0) + '%;background:' + cor[n] + '"></span></span><span class="atv-val">' + int(q) + '</span></div>';
+      }).join('') + '</div>';
+    }).join('') + '</div>';
+    var sg = pessoas.filter(function (n) { return sis[n]; });
+    if (sg.length) h += '<p class="nota">Fechadas pelo sistema, que não contam: ' + sg.map(function (n) { return esc(n) + ' ' + int(sis[n]); }).join(' · ') + '.</p>';
+    return h + '</section>';
   }
   function blocoReativacao(reat) {
     var ordem = { sdr: 0, ia: 1, closer: 2, outros: 3 }, grp = {}, lista = [];
     reat.forEach(function (x) {
       var k = x.papel + '|' + x.nome;
-      if (!grp[k]) { grp[k] = { nome: x.nome, papel: x.papel, ag: 0, re: 0, vd: 0, fat: 0, vt: 0 }; lista.push(grp[k]); }
-      var g = grp[k]; g.ag += x.agendamentos; g.re += x.realizadas; g.vd += x.vendas; g.fat += N(x.faturamento) || 0; g.vt += x.voltaram;
+      if (!grp[k]) { grp[k] = { nome: x.nome, papel: x.papel, ag: 0, re: 0, vd: 0, fat: 0 }; lista.push(grp[k]); }
+      var g = grp[k]; g.ag += x.agendamentos; g.re += x.realizadas; g.vd += x.vendas; g.fat += N(x.faturamento) || 0;
     });
     lista.sort(function (a, b) { return (ordem[a.papel] - ordem[b.papel]) || (b.ag - a.ag) || a.nome.localeCompare(b.nome); });
-    var t = { ag: 0, re: 0, vd: 0, fat: 0, vt: 0 };
-    lista.forEach(function (g) { t.ag += g.ag; t.re += g.re; t.vd += g.vd; t.fat += g.fat; t.vt += g.vt; });
+    var t = { ag: 0, re: 0, vd: 0, fat: 0 };
+    lista.forEach(function (g) { t.ag += g.ag; t.re += g.re; t.vd += g.vd; t.fat += g.fat; });
     var ROT = { sdr: 'SDR', ia: 'IA', closer: 'Closer', outros: '' };
     var linha = function (nome, g, cls) {
-      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + nome + '</th><td>' + int(g.ag) + '</td><td>' + int(g.re) + '<span class="vg-tx">' + esc(pct(div(g.re, g.ag))) + '</span></td><td>' + int(g.vd) + '</td><td>' + usd0(g.fat) + '</td><td class="sdr-esf">' + int(g.vt) + '</td></tr>';
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + nome + '</th><td>' + int(g.ag) + '</td><td>' + int(g.re) + '<span class="vg-tx">' + esc(pct(div(g.re, g.ag))) + '</span></td><td>' + int(g.vd) + '</td><td>' + usd0(g.fat) + '</td></tr>';
     };
     var h = '<section class="bloco"><header class="vg-cabeca"><h2>Reativação de base</h2> ' + botaoInfo('sdrReat', 'Como a reativação é contada') + '</header>' +
-      '<div class="kpis">' + kpiSdr('Agendamentos de reativação', int(t.ag), int(t.re) + ' realizadas') + kpiSdr('Vendas da reativação', int(t.vd), usd0(t.fat) + ' de faturamento') +
-      kpiSdr('Lead antigo que voltou', int(t.vt), 'agendado por outro funil') + '</div>';
+      '<div class="kpis">' + kpiSdr('Agendamentos de reativação', int(t.ag), int(t.re) + ' realizadas') + kpiSdr('Vendas da reativação', int(t.vd), usd0(t.fat) + ' de faturamento') + '</div>';
     if (!lista.length) return h + '<p class="painel-msg">Nenhuma reativação neste período.</p></section>';
-    return h + '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Quem agendou</th><th>Agendamentos</th><th>Realizadas<span>% sobre agendamentos</span></th><th>Vendas</th><th>Faturamento</th><th class="sdr-esf">Lead antigo que voltou</th></tr></thead><tbody>' +
+    return h + '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Quem agendou</th><th>Agendamentos</th><th>Realizadas<span>% sobre agendamentos</span></th><th>Vendas</th><th>Faturamento</th></tr></thead><tbody>' +
       lista.map(function (g) { return linha(esc(g.nome) + (ROT[g.papel] ? ' <small>' + ROT[g.papel] + '</small>' : ''), g, g.papel === 'ia' ? 'c-ia' : ''); }).join('') +
       linha('Total', t, 'vg-total') + '</tbody></table></div></section>';
-  }
-  function blocoDiasSdr(dias, atv) {
-    var por = {};
-    dias.forEach(function (x) { var d = String(x.dia).slice(0, 10); (por[d] = por[d] || []).push(x); });
-    var at = {};
-    atv.forEach(function (x) { var d = String(x.dia).slice(0, 10); at[d] = (at[d] || 0) + x.feitas; });
-    Object.keys(at).forEach(function (d) { if (!por[d]) por[d] = []; });
-    var lista = Object.keys(por).sort().reverse();
-    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Dia a dia do time</h2></header><div class="sem-tabela"><div class="sem-topo"><span></span><span class="sem-acoes"><button type="button" class="sem-todos" data-acao="abrir">Expandir tudo</button><button type="button" class="sem-todos" data-acao="fechar">Recolher tudo</button></span></div>';
-    if (!lista.length) return h + '<p class="painel-msg">Nenhum número neste período.</p></div></section>';
-    var grupos = [], idx = {};
-    lista.forEach(function (d) {
-      var ini = somaDia(d, -((dataDe(d).getDay() + 6) % 7));
-      if (idx[ini] == null) { idx[ini] = grupos.length; grupos.push({ ini: ini, fim: somaDia(ini, 6), dias: [] }); }
-      grupos[idx[ini]].dias.push(d);
-    });
-    var semAtual = somaDia(hojeLocal(), -((dataDe(hojeLocal()).getDay() + 6) % 7));
-    var cels = function (t, a) {
-      return '<td>' + int(t.leads) + '</td><td>' + int(t.mqls) + '</td><td>' + int(t.ligados) + '</td><td>' + int(t.atendidos) + '</td><td>' + int(t.conversados) + '</td><td>' + int(t.agendamentos) + '</td><td>' + int(t.realizadas) + '</td><td class="sdr-esf">' + int(t.ligacoes) + '</td><td>' + int(a) + '</td>';
-    };
-    var corpo = grupos.map(function (g, gi) {
-      var aberta = gi === 0, sa = 0, linhas = g.dias.map(function (d) {
-        sa += at[d] || 0;
-        return '<tr class="sem-dia"><th>' + esc(DIAS_SEM[dataDe(d).getDay()] + ' ' + dm(d)) + '</th>' + cels(somaFunil(por[d]), at[d] || 0) + '</tr>';
-      }).join('');
-      var ts = somaFunil([].concat.apply([], g.dias.map(function (d) { return por[d]; })));
-      return '<tbody class="sem-grupo' + (aberta ? ' aberta' : '') + '"><tr class="sem-linha"><th><button type="button" class="sem-btn" aria-expanded="' + aberta + '"><span class="cp-seta">›</span>Semana de ' +
-        esc(dm(g.ini)) + ' a ' + esc(dm(g.fim)) + (g.ini === semAtual ? ' <small>(atual)</small>' : '') + '</button></th>' + cels(ts, sa) + '</tr>' + linhas + '</tbody>';
-    }).join('');
-    return h + '<div class="tabela-rolagem"><table class="tabela matriz c-tabela sem-t"><thead><tr><th>Semana e dia</th><th>Leads</th><th>MQLs</th><th>Leads ligados</th><th>Atendidos</th><th>Conversa +1 min</th><th>Agendamentos</th><th>Realizadas</th><th class="sdr-esf">Ligações</th><th>Atividades</th></tr></thead>' + corpo + '</table></div>' +
-      '<p class="nota">Soma dos SDRs, sem a IA. Na linha da semana, leads ligados, atendidos e conversas somam os dias (o mesmo lead ligado em dois dias conta duas vezes); o total do período está no funil acima.</p></div></section>';
   }
 
   // ---------- início ----------
