@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-21i';
+  var BUILD = '2026-12-21j';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -16,12 +16,12 @@
     // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
     closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
     sdrs:      { rotulo: 'SDRs',               desc: 'Funil de cada SDR (leads, ligações, conversas e agendamentos), atividades no Pipedrive e reativação de base.', ic: 'closers' },
-    meu:       { rotulo: 'Minha tela',         desc: 'Suas metas do mês, o seu ritmo e o que falta para bater.', ic: 'alvo', papeis: ['closer'] },
     calls:     { rotulo: 'Análise de Call',              desc: 'Cada call de closer avaliada pela rubrica: nota, pontos fortes e fracos, objeções e o que treinar.', ic: 'alvo' },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
   };
   // Pilar Pessoas (Daily, Weekly, 1:1, RCF e Visão do colaborador): telas novas, só do gestor, registradas por assets/pessoas.js
   if (window.CIC_PESSOAS) window.CIC_PESSOAS.telas(TELAS);
+  function rotTela(k) { return papel !== 'gestor' && TELAS[k].rotuloColab ? TELAS[k].rotuloColab : TELAS[k].rotulo; }
   function telasDoPapel() {
     return Object.keys(TELAS).filter(function (k) { return (TELAS[k].papeis || ['gestor']).indexOf(papel) >= 0; });
   }
@@ -31,7 +31,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var sb = null, usuario = null;
-  var papel = 'gestor';       // gestor, closer ou sdr (cic_acessos.papel). Closer só vê "Minha tela".
+  var papel = 'gestor';       // gestor, closer ou sdr (cic_acessos.papel). Closer e SDR só veem a "Minha tela" (Visão do colaborador da própria pessoa).
+  var eu = { closer: null, sdr: null };   // vínculo da pessoa logada (cic_acessos.closer_opcao / sdr_opcao)
   var cfg = { data_inicio: '2026-11-20', fuso: 'America/Sao_Paulo' };
   var funis = [];
   var cache = {};             // mes -> linhas da vw_kpi_dia
@@ -144,14 +145,14 @@
       sb.auth.getSession().then(function (s) { entrar(s.data.session); });
     });
   });
-  function sair() { sb.auth.signOut().then(function () { cache = {}; tudo = null; homeExtra = null; usuario = null; papel = 'gestor'; mostrarAcesso('v-login'); }); }
+  function sair() { sb.auth.signOut().then(function () { cache = {}; tudo = null; homeExtra = null; usuario = null; papel = 'gestor'; eu = { closer: null, sdr: null }; if (window.CIC_PESSOAS && window.CIC_PESSOAS.limpar) window.CIC_PESSOAS.limpar(); mostrarAcesso('v-login'); }); }
   $('btn-sair').addEventListener('click', sair);
   $('sair-sem-acesso').addEventListener('click', sair);
 
   // ---------- casca ----------
   function montarMenu() {
     $('menu').innerHTML = telasDoPapel().map(function (k) {
-      return '<a href="#/' + k + '" data-tela="' + k + '"><span class="ic">' + icone(TELAS[k].ic) + '</span><span class="menu-txt">' + esc(TELAS[k].rotulo) + '</span></a>';
+      return '<a href="#/' + k + '" data-tela="' + k + '"><span class="ic">' + icone(TELAS[k].ic) + '</span><span class="menu-txt">' + esc(rotTela(k)) + '</span></a>';
     }).join('');
   }
   function aplicaRecolhido(sim) {
@@ -174,9 +175,9 @@
     // gestor: vê tudo (cic_tem_acesso). closer: só a própria tela, pela função closer_mes (migration 0017).
     sb.rpc('cic_tem_acesso').then(function (r) {
       if (!r.error && r.data === true) { papel = 'gestor'; abrirCic(); return; }
-      sb.from('cic_acessos').select('papel,ativo').maybeSingle().then(function (a) {
-        if (a.error || !a.data || !a.data.ativo || a.data.papel !== 'closer') { mostrarAcesso('v-sem-acesso'); return; }
-        papel = a.data.papel;
+      sb.from('cic_acessos').select('papel,ativo,closer_opcao,sdr_opcao').maybeSingle().then(function (a) {
+        if (a.error || !a.data || !a.data.ativo || (a.data.papel !== 'closer' && a.data.papel !== 'sdr')) { mostrarAcesso('v-sem-acesso'); return; }
+        papel = a.data.papel; eu = { closer: a.data.closer_opcao, sdr: a.data.sdr_opcao };
         abrirCic();
       }, function () { mostrarAcesso('v-sem-acesso'); });
     });
@@ -218,18 +219,18 @@
     if (h === 'visao') { h = 'funil'; history.replaceState(null, '', '#/funil'); }   // Visão geral virou bloco do Funil (19/12)
     var liberadas = telasDoPapel();
     var tela = liberadas.indexOf(h) >= 0 ? h : liberadas[0];
+    if (h !== tela) history.replaceState(null, '', '#/' + tela);   // a tela aberta fica no endereço (as telas do Pilar Pessoas conferem o endereço antes de desenhar)
     Array.prototype.forEach.call(document.querySelectorAll('#menu a'), function (a) { a.classList.toggle('ativo', a.dataset.tela === tela); });
-    $('tela-titulo').textContent = TELAS[tela].rotulo;
-    $('tela-desc').textContent = TELAS[tela].desc;
+    $('tela-titulo').textContent = rotTela(tela);
+    $('tela-desc').textContent = papel !== 'gestor' && TELAS[tela].descColab != null ? TELAS[tela].descColab : TELAS[tela].desc;
     $('lateral').classList.remove('aberta');
     if (tela !== 'calls') callAberta = null;
     if (tela === 'inicio') telaInicio();
     else if (tela === 'funil') telaFunil();
     else if (tela === 'closers') telaClosers();
-    else if (tela === 'meu') telaMinha();
     else if (tela === 'sdrs') telaSdrs();
     else if (tela === 'calls') telaCalls();
-    else if (window.CIC_PESSOAS && window.CIC_PESSOAS.tem(tela)) window.CIC_PESSOAS.abrir(tela, { sb: sb, painel: $('painel'), titulo: $('tela-titulo') });
+    else if (window.CIC_PESSOAS && window.CIC_PESSOAS.tem(tela)) window.CIC_PESSOAS.abrir(tela, { sb: sb, painel: $('painel'), titulo: $('tela-titulo'), papel: papel, eu: eu });
     else telaQualidade();
   }
   window.addEventListener('hashchange', function () { if (usuario) rota(); });
@@ -1219,25 +1220,6 @@
   }
 
   // Tela do closer
-  function telaMinha() {
-    painelMsg('Carregando...');
-    var per = periodoAtual();
-    Promise.all([carregarClosers(per), carregarDias(per)]).then(function (rr) {
-      var rows = rr[0], dias = rr[1];
-      var r = rows.filter(function (x) { return x.opcao_id != null; })[0];
-      var h = '<div class="painel-cabeca">' + seletorPeriodo() + '</div>';
-      if (!r) { $('painel').innerHTML = h + '<p class="painel-msg">Sem dados seus neste período.</p>'; ligarPeriodo(telaMinha); return; }
-      var ms = metasDoCloser(r);
-      $('tela-titulo').textContent = r.nome;
-      h += '<p class="periodo">' + esc(cabecaDias(r)) + '</p>' + resumoRitmo(r, ms) +
-        '<div class="c-metas">' + ms.map(function (m) { return metaHtml(m, r); }).join('') + '</div>' + graficosHtml(r, dias);
-      var rem = remHtml(r);
-      if (rem) h += '<section class="bloco c-bloco"><header class="h-sec"><h2>Sua remuneração no mês</h2><p>Degrau definido pelo faturamento do mês.</p></header>' + rem + '</section>';
-      h += '<p class="nota">O traço marrom na barra mostra onde você deveria estar hoje para fechar o mês na meta.</p>' + notaMetodo();
-      $('painel').innerHTML = h;
-      ligarPeriodo(telaMinha);
-    }, painelErro);
-  }
 
   // Tela do gestor: os closers lado a lado
   function telaClosers() {

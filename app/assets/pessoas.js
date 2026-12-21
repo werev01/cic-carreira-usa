@@ -44,7 +44,7 @@
     p_weekly: { rotulo: 'Weekly',               desc: '', ic: 'visao' },
     p_um:     { rotulo: '1:1',                  desc: '', ic: 'closers' },
     p_rcf:    { rotulo: 'RCF',                  desc: '', ic: 'info' },
-    p_colab:  { rotulo: 'Visão do colaborador', desc: '', ic: 'closers' }
+    p_colab:  { rotulo: 'Visão do colaborador', desc: '', ic: 'closers', papeis: ['gestor', 'closer', 'sdr'], rotuloColab: 'Minha tela', descColab: '' }
   };
 
   /* ---------- formatos (iguais ao portal) ---------- */
@@ -202,6 +202,9 @@
      DADOS: carregados uma vez (e de novo depois de 5 minutos)
      ====================================================================== */
   var D = null, carregando = null, sb = null, ctx = null;
+  // colaborador logado (closer ou SDR): a tela fica presa na própria pessoa e o que é do gestor fica só para leitura
+  function colab() { return !!(ctx && ctx.papel && ctx.papel !== 'gestor'); }
+  function minhaPessoa() { return ctx && ctx.eu ? String(ctx.eu.closer || ctx.eu.sdr || '') : ''; }
   function q(p) { return p.then(function (r) { if (r.error) throw r.error; return r.data || []; }); }
   function carregar(forcar) {
     if (D && !forcar && Date.now() - D.em < 5 * 60 * 1000) return Promise.resolve(D);
@@ -217,12 +220,13 @@
       q(sb.rpc('sdr_dia')),
       q(sb.rpc('sdr_ligacoes_dia')).catch(function () { return []; }),
       q(sb.from('vw_negocios').select('id,titulo,pipeline_id,stage_id,status,valor,add_time,won_time,lost_time,lost_reason,reuniao_realizada,data_agendamento,data_reuniao,vendedor_reuniao,pre_vendas_reuniao,owner_id,rot:bruto->>rotten_time,upd:bruto->>update_time,etapa_ia:bruto->>' + OPC.campoEtapaIA).limit(20000)),
-      q(sb.from('vw_qualidade').select('negocio_id,titulo,quando,detalhe').eq('alerta', 'reuniao_sem_marcacao').limit(2000)),
+      q(sb.from('vw_qualidade').select('negocio_id,titulo,quando,detalhe').eq('alerta', 'reuniao_sem_marcacao').limit(2000)).catch(function () { return []; }),
       q(sb.from('vw_calls').select('*').gte('data_call', ini).order('data_call', { ascending: false }).limit(2000)).catch(function () { return []; }),
       Promise.all(periodosBase(hoje0).map(function (p) { return q(sb.rpc('closer_periodo', { p_ini: p[0], p_fim: p[1] })).then(function (rows) { return [p[0] + '|' + p[1], rows]; }); })),
       q(sb.from('vw_atividades').select('id,tipo,assunto,negocio_id,owner_id,closer_opcao,data,inicio_em,hora_brt,data_brt,feita,meet_url,lead,pessoa_id').or('feita.eq.false,data.gte.' + soma(hoje0, -3)).limit(10000)).catch(function () { return []; }),
       q(sb.from('pessoas_checklist').select('pessoa_opcao,item').eq('dia', hoje0)).catch(function () { return []; }),
-      q(sb.from('pessoas_combinados').select('id,pessoa_opcao,texto,feito,feito_em,criado_em').is('excluido_em', null).order('criado_em')).catch(function () { return []; })
+      q(sb.from('pessoas_combinados').select('id,pessoa_opcao,texto,feito,feito_em,criado_em').is('excluido_em', null).order('criado_em')).catch(function () { return []; }),
+      q(sb.rpc('agenda_reunioes', { p_ini: hoje0, p_fim: soma(hoje0, 10) })).catch(function () { return []; })
     ]).then(function (rr) {
       var d = { em: Date.now(), cfg: { fuso: 'America/Sao_Paulo' }, naoUteis: [], ini: ini, fim: fim };
       rr[0].forEach(function (c) { d.cfg[c.chave] = c.valor; });
@@ -244,6 +248,7 @@
       d.ativ.forEach(function (a) { if (OPC.tiposCall.indexOf(a.tipo) < 0 || !a.negocio_id || (a.data_brt || a.data) !== hoje0) return; var x = d.agendaNeg[a.negocio_id]; if (!x || (a.inicio_em || '9') < (x.inicio_em || '9')) d.agendaNeg[a.negocio_id] = a; });
       d.check = {}; rr[12].forEach(function (c) { d.check[c.pessoa_opcao + '|' + c.item] = true; });
       d.comb = rr[13];
+      d.agenda = {}; (rr[14] || []).forEach(function (x) { d.agenda[String(x.dia).slice(0, 10)] = N(x.reunioes); });
       // mesma régua de nota (rubrica_nota, migration 0028): V04 segue a régua da V03 e entra junto
       var regua = function (c) { return c.rubrica_nota || c.prompt_versao; };
       var versoes = rr[9].map(regua).filter(Boolean).sort().reverse();
@@ -370,7 +375,7 @@
   // reuniões na agenda dos closers no dia (Japa, 21/12): só a 1ª reunião (atividade "Reunião Realizada", que os fluxos do
   // TidyCal e da IA SDR criam junto com o evento da agenda Google), feita ou não, uma por lead (o mesmo lead com negócios
   // duplicados conta uma vez). No-show conta: a reunião ocupou a agenda.
-  function agendaDoDia(d) { var s = {}; (D.ativ || []).forEach(function (a) { if (a.tipo === OPC.tipoPrimeiraCall && (a.data_brt || a.data) === d && (a.pessoa_id || a.negocio_id)) s[a.pessoa_id ? 'p' + a.pessoa_id : 'n' + a.negocio_id] = 1; }); return Object.keys(s).length; }
+  function agendaDoDia(d) { if (D.agenda && D.agenda[d] != null) return D.agenda[d]; if (colab()) return 0; var s = {}; (D.ativ || []).forEach(function (a) { if (a.tipo === OPC.tipoPrimeiraCall && (a.data_brt || a.data) === d && (a.pessoa_id || a.negocio_id)) s[a.pessoa_id ? 'p' + a.pessoa_id : 'n' + a.negocio_id] = 1; }); return Object.keys(s).length; }
   function tarefasIA(id) {
     var u = OPC.usuarioSdr[id], conf = [], esp = [];
     (D.ativ || []).forEach(function (a) {
@@ -700,6 +705,7 @@
       var au = x[2] ? autoCheck(id, x[2]) : null;
       if (au) { if (au.ok) feitos++; return '<li><span class="p-check' + (au.ok ? '' : ' nao') + '">' + (au.ok ? '✓' : '○') + '</span><span class="p-txt">' + esc(x[0]) + ' <small style="color:var(--texto-2)">' + esc(au.txt) + '</small></span><span class="tag" title="' + esc(x[2]) + '">Automático</span></li>'; }
       var ok = !!D.check[id + '|' + x[0]]; if (ok) feitos++;
+      if (colab()) return '<li><span class="p-check' + (ok ? '' : ' nao') + '">' + (ok ? '✓' : '○') + '</span><span class="p-txt">' + esc(x[0]) + '</span></li>';
       return '<li><input type="checkbox"' + (ok ? ' checked' : '') + ' onchange="PP.marca(this,\'' + id + '\',\'' + cad + '\',' + JSON.stringify(x[0]).replace(/"/g, '&quot;') + ')"><span class="p-txt">' + esc(x[0]) + '</span></li>';
     }).join('');
     return secao('Checklist do dia <span class="p-conta p-conta-n">feitas ' + feitos + ' de ' + rotina.length + '</span>', '', '<ul class="p-lista">' + li + '</ul>');
@@ -709,10 +715,11 @@
     its.sort(function (a, b) { return (a.feito === b.feito ? 0 : (a.feito ? 1 : -1)) || (a.criado_em < b.criado_em ? -1 : 1); });
     var abertos = its.filter(function (c) { return !c.feito; }).length;
     var lista = its.length ? '<ul class="p-lista">' + its.map(function (c) {
+      if (colab()) return '<li><span class="p-check' + (c.feito ? '' : ' nao') + '">' + (c.feito ? '✓' : '○') + '</span><span class="p-txt"' + (c.feito ? ' style="color:var(--texto-2);text-decoration:line-through"' : '') + '>' + esc(c.texto) + ' <small style="color:var(--texto-2);text-decoration:none">combinado em ' + ddmm(diaLocal(c.criado_em)) + '</small></span></li>';
       return '<li><input type="checkbox"' + (c.feito ? ' checked' : '') + ' onchange="PP.combFeito(' + c.id + ',this.checked)"><span class="p-txt"' + (c.feito ? ' style="color:var(--texto-2);text-decoration:line-through"' : '') + '>' + esc(c.texto) + ' <small style="color:var(--texto-2);text-decoration:none">combinado em ' + ddmm(diaLocal(c.criado_em)) + '</small></span><button type="button" class="p-x" title="Excluir combinado" onclick="PP.combExcluir(' + c.id + ')">×</button></li>';
     }).join('') + '</ul>' : '<p class="p-par" style="margin:0">Nenhum combinado em aberto.</p>';
-    return secao('Combinados' + (abertos ? ' <span class="p-conta p-conta-n">' + abertos + ' em aberto</span>' : ''), '', lista +
-      '<div class="p-novo"><input type="text" id="pp-comb-novo" placeholder="Novo combinado" onkeydown="if(event.key===\'Enter\')PP.combNovo(\'' + id + '\')"><button type="button" class="btn-secundario" onclick="PP.combNovo(\'' + id + '\')">Adicionar</button></div>');
+    return secao('Combinados' + (abertos ? ' <span class="p-conta p-conta-n">' + abertos + ' em aberto</span>' : ''), colab() ? 'combinados com o seu gestor' : '', lista + (colab() ? '' :
+      '<div class="p-novo"><input type="text" id="pp-comb-novo" placeholder="Novo combinado" onkeydown="if(event.key===\'Enter\')PP.combNovo(\'' + id + '\')"><button type="button" class="btn-secundario" onclick="PP.combNovo(\'' + id + '\')">Adicionar</button></div>'));
   }
   function vDia(id) {
     var h = '', cl = D.ehCloser[id], m0 = D.hoje.slice(0, 8) + '01';
@@ -775,8 +782,9 @@
     if (!SF_LOAD[k]) {
       var rpc = function (nome, a, b) { return q(sb.rpc(nome, { p_ini: a, p_fim: b })); };
       SF_LOAD[k] = Promise.all([rpc('sdr_funil', p.ini, p.ate), rpc('realizadas_periodo', p.ini, p.ate), rpc('sdr_atividades', p.ini, p.ate),
-        antDentro(aa) ? rpc('sdr_funil', aa[0], aa[1]) : Promise.resolve([])]).then(function (r) {
-        SF[k] = { fun: r[0].filter(function (x) { return x.dia == null; }), real: r[1], atv: r[2].filter(function (x) { return x.dia == null; }), ant: r[3].filter(function (x) { return x.dia == null; }) }; desenhar();
+        antDentro(aa) ? rpc('sdr_funil', aa[0], aa[1]) : Promise.resolve([]),
+        sb.rpc('meta_calls_time', { p_ini: p.ini, p_fim: p.fim }).then(function (r) { return r.error ? null : r.data; })]).then(function (r) {
+        SF[k] = { fun: r[0].filter(function (x) { return x.dia == null; }), real: r[1], atv: r[2].filter(function (x) { return x.dia == null; }), ant: r[3].filter(function (x) { return x.dia == null; }), meta: r[4] == null ? null : N(r[4]) }; desenhar();
       }, function (e) { SF[k] = { erro: (e && e.message) || String(e) }; desenhar(); });
     }
     return null;
@@ -795,7 +803,7 @@
     if (!dd) return h + '<p class="painel-msg">Carregando...</p>';
     if (dd.erro) return h + '<p class="painel-msg painel-erro">Erro ao carregar: ' + esc(dd.erro) + '</p>';
     // 1. meta de calls realizadas da empresa
-    var mt = rTime(p).mcalls, tot = dd.real.reduce(function (a, x) { return a + x.realizadas; }, 0);
+    var mt = dd.meta != null ? dd.meta : rTime(p).mcalls, tot = dd.real.reduce(function (a, x) { return a + x.realizadas; }, 0);
     var minhas = dd.real.filter(function (x) { return x.quem === s.nome; }).reduce(function (a, x) { return a + x.realizadas; }, 0);
     var porDia = {}; dd.real.forEach(function (x) { var d = String(x.dia).slice(0, 10), u = d; if (!util(u)) { u = p.dias.filter(function (z) { return z <= d; }).pop() || p.dias[0]; } porDia[u] = (porDia[u] || 0) + x.realizadas; });
     var cum = [0], ac = 0; p.dias.filter(function (d) { return d <= p.ate; }).forEach(function (d) { ac += porDia[d] || 0; cum.push(ac); });
@@ -825,7 +833,8 @@
       kpi('Realizadas', int(eu.realizadas), tx('realizadas', 'agendamentos', 'show-up') + '<span class="p-fk-cmp">' + int(eu.noshow) + ' no-show' + (temAnt ? ' · ' + hvar(eu.realizadas - ant.realizadas, int) : '') + '</span>'));
     // gargalo: a etapa em que a pessoa está mais abaixo do time (mínimo de 5 na base)
     // comparação com os SDRs humanos (a IA não tem leads nem ligações); etapas de ligação só para quem liga
-    var time = somaF(dd.fun.filter(function (x) { return x.tipo !== 'ia'; })), pior = null;
+    var linhaTime = dd.fun.filter(function (x) { return x.tipo === 'time'; });   // para o SDR logado o banco devolve só a soma do time
+    var time = somaF(linhaTime.length ? linhaTime : dd.fun.filter(function (x) { return x.tipo !== 'ia'; })), pior = null;
     ETAPAS_SDR.forEach(function (e) {
       if (!e.dica || eu[e.de] < 5 || !time[e.de] || !time[e.k]) return;
       if (!liga && (e.k === 'ligados' || e.k === 'atendidos' || e.k === 'conversados')) return;
@@ -872,7 +881,7 @@
     var add = function (tit, corpo, hoje) { cards.push('<div class="p-alav"><b>' + tit + '</b><p>' + corpo + '</p>' + (hoje ? '<p class="p-alav-hoje">' + hoje + '</p>' : '') + '</div>'); };
 
     // abertura: o momento do mês
-    var lider = D.closers.every(function (o) { var r = linhaPer(o.id, p.ini, p.fim); return o.id === id || !r || N(r.faturamento) <= f; }) && f > 0;
+    var lider = !colab() && D.closers.every(function (o) { var r = linhaPer(o.id, p.ini, p.fim); return o.id === id || !r || N(r.faturamento) <= f; }) && f > 0;
     var restam = dr ? dr + pl(dr, ' dia útil', ' dias úteis') : '';
     var fatos = [int(vendas) + pl(vendas, ' venda', ' vendas'), usd0(f) + ' no mês', ia === 0 ? 'abaixo do piso' : 'degrau ' + atual.nome].concat(restam ? ['faltam ' + restam] : []);
     var titulo, sub;
@@ -1026,11 +1035,13 @@
     return h;
   }
   function vColab() {
+    if (colab()) ST.pessoa = minhaPessoa();
     var id = pessoaPadrao(); if (!id) return vazio('Nenhuma pessoa ativa', '');
+    if (colab() && id !== minhaPessoa()) return vazio('Seu acesso ainda não está ligado a uma pessoa do time', 'Fale com o gestor.');
     var cl = D.ehCloser[id], s = D.ehSdr[id];
     var abas = [['dia', 'Meu dia'], ['desemp', 'Meu desempenho'], ['comissao', 'Minha comissão']].concat(cl ? [['mcalls', 'Minhas calls']] : []).concat([['rcf', 'RCF']]);
     if (!cl && ST.aba === 'mcalls') ST.aba = 'dia';
-    var h = '<div class="painel-cabeca">' + seletor('Pessoa', pessoasOp(), id, 'setPessoa') + cabPessoa(id, DIAS[dataDe(D.hoje).getDay()] + ', ' + ddmm(D.hoje) + '/' + D.hoje.slice(0, 4)) + '</div>';
+    var h = '<div class="painel-cabeca">' + (colab() ? '<div></div>' : seletor('Pessoa', pessoasOp(), id, 'setPessoa')) + cabPessoa(id, DIAS[dataDe(D.hoje).getDay()] + ', ' + ddmm(D.hoje) + '/' + D.hoje.slice(0, 4)) + '</div>';
     h += '<div class="p-abas">' + botoes(abas, ST.aba, 'setAba') + '</div>';
     if (ST.aba === 'desemp') return h + vDesemp(id);
     if (ST.aba === 'comissao') return h + vComissao(id);
@@ -1046,7 +1057,7 @@
   function titulo() {
     var t = ctx.titulo, x = TELAS_PP[ST.tela].rotulo;
     if (ST.tela === 'p_daily') { var d = dataDe(D.hoje), m0 = D.hoje.slice(0, 8) + '01', du = uteis(m0, fimDoMes(m0)), dd = du.filter(function (s) { return s <= D.hoje; }).length; t.innerHTML = esc(x) + ' <span class="p-data">' + DIAS[d.getDay()] + ', ' + ddmm(D.hoje) + '/' + D.hoje.slice(0, 4) + (util(D.hoje) ? ' · dia útil ' + dd + ' de ' + du.length : '') + '</span>'; }
-    else t.textContent = x;
+    else t.textContent = colab() && TELAS_PP[ST.tela].rotuloColab ? TELAS_PP[ST.tela].rotuloColab : x;
   }
   function desenhar() {
     if (!ctx || !D || !TELAS_PP[ST.tela]) return;
@@ -1124,6 +1135,7 @@
   window.CIC_PESSOAS = {
     telas: function (T) { Object.keys(TELAS_PP).forEach(function (k) { if (!T[k]) T[k] = TELAS_PP[k]; }); },
     tem: function (tela) { return !!TELAS_PP[tela]; },
+    limpar: function () { D = null; carregando = null; SF = {}; SF_LOAD = {}; ST.pessoa = null; ST.aba = 'dia'; ST.callAberta = null; ST.callDet = null; },
     abrir: abrir,
     comissaoBloco: comissaoBloco
   };
