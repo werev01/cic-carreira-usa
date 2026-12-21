@@ -250,3 +250,6 @@
 .pp .p-alav-fatos span {padding: 3px 10px; border-radius: 999px; background: var(--linen); font-size: 12.5px; color: var(--navy); font-variant-numeric: tabular-nums;}
 .pp .p-alav-sub {margin: 10px 0 0; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: var(--whiskey);}
 .pp .p-alav .p-alav-nota {display: block; margin-top: 6px; font-size: 11.5px; color: var(--texto-2);}
+/* Meu desempenho do SDR (21/12) */
+.pp .atv-linha.atv-larga { grid-template-columns: 170px 1fr 56px; }
+.pp .p-sua-parte b { color: var(--navy); font-weight: 600; }

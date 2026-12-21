@@ -20,9 +20,15 @@
     // etapas do Pipedrive (pipelines 2 e 4)
     etapas: { realizada: [10, 24], negociacao: [11, 25], contrato: [12, 26], entrada: [6] },
     nomeEtapa: { 10: 'Reunião Realizada', 24: 'Reunião Realizada', 11: 'Negociação', 25: 'Negociação', 12: 'Contrato', 26: 'Contrato', 6: 'Entrada' },
+    nomeEtapaSdr: { 7: 'Triagem', 8: 'Aguardando Agendar', 9: 'Reunião Agendada', 13: 'Em Contato', 21: 'Em Contato', 22: 'Aguardando Agendamento', 23: 'Reunião Agendada' },
     realizada: { sim: 72, nao: 73, noshow: 74 },
     diasParado: 5,                   // dias úteis na etapa para contar como parado
     metaAgendamentosDiaTime: 20,     // meta do time (report do Slack, doc 36); SDR ainda sem meta individual
+    metaReunioesDia: { util: 20, sabado: 8 },   // reuniões na agenda dos closers por dia (placar do Slack, doc 36); domingo e feriado sem meta
+    // dias sem movimento por etapa (os mesmos do "apodrecimento" do Pipedrive): só entram etapas listadas; o momento exato vem do rotten_time
+    diasEstagnado: { 7: 2, 8: 2, 9: 4, 10: 2, 11: 3, 12: 2, 13: 2, 21: 2, 22: 2, 23: 4, 24: 2, 25: 3, 26: 7 },
+    iaPrefixo: '[IA SDR]', iaConfirmar: '[IA SDR] Confirmar papo',   // tarefas que a IA SDR cria para o SDR
+    campoEtapaIA: '1c7d8a16f6267b7dee880d91cc7e36e3d2865f8f', etapaIASemResposta: ['350', '349'],   // "Perder: não respondeu" e "não conseguimos agendar"
     perdaCloser: '[closer]',         // prefixo do motivo de perda das perdas depois da call
     // atividades do Pipedrive (tabela pipedrive_atividades, sincronizada a cada 10 min)
     usuarioSdr: { 339: 29053334, 120: 29018607 },   // opcao_id do SDR -> usuário do Pipedrive (closers vêm da tabela closers)
@@ -139,10 +145,10 @@
     return banner('<b>' + (fim ? 'Período encerrado com ' : 'Atenção: ') + atr.length + ' de ' + com.length + ' metas ' + (fim ? 'abaixo do esperado' : 'abaixo do ritmo') + '.</b> ' + atr.map(function (m) { return esc(m.rot.split(' (')[0]); }).join(', ') + '.', 'alvo');
   }
   /* gráfico de ritmo: cópia do graficoRitmo do portal, com "Ver em tabela" (real = acumulado, índice 0 = antes do 1º dia útil) */
-  function graficoRitmo(titulo, real, dias, meta, moeda) {
+  function graficoRitmo(titulo, real, dias, meta, moeda, tam) {
     var N2 = dias.length, k = real.length - 1, temMeta = meta != null && meta > 0;
     var proj = k > 0 && k < N2 ? real[k] / k * N2 : null, ideal = []; for (var i = 0; i <= N2; i++) ideal.push(temMeta ? meta * i / N2 : null);
-    var W = 560, H = 250, ml = 44, mr = 96, mt = 16, mb = 30, pw = W - ml - mr, ph = H - mt - mb;
+    var W = (tam && tam.W) || 560, H = (tam && tam.H) || 250, ml = 44, mr = 96, mt = 16, mb = 30, pw = W - ml - mr, ph = H - mt - mb;
     var topo = Math.max(temMeta ? meta : 0, proj || 0, real[k] || 0, 1) * 1.04, passo = passoBonito(topo / 4); if (!moeda) passo = Math.max(1, Math.ceil(passo)); var ymax = passo * Math.ceil(topo / passo);
     var X = function (j) { return ml + pw * j / N2; }, Y = function (v) { return mt + ph * (1 - v / ymax); }, f = function (v) { return compacto(v, moeda); }, fs = function (v) { return compacto(v, moeda, moeda); };
     var g = '', t;
@@ -209,7 +215,7 @@
       q(sb.rpc('closer_dia', { p_ini: ini, p_fim: fim })),
       q(sb.rpc('sdr_dia')),
       q(sb.rpc('sdr_ligacoes_dia')).catch(function () { return []; }),
-      q(sb.from('vw_negocios').select('id,titulo,pipeline_id,stage_id,status,valor,add_time,won_time,lost_time,lost_reason,reuniao_realizada,data_agendamento,data_reuniao,vendedor_reuniao,pre_vendas_reuniao').limit(20000)),
+      q(sb.from('vw_negocios').select('id,titulo,pipeline_id,stage_id,status,valor,add_time,won_time,lost_time,lost_reason,reuniao_realizada,data_agendamento,data_reuniao,vendedor_reuniao,pre_vendas_reuniao,owner_id,rot:bruto->>rotten_time,upd:bruto->>update_time,etapa_ia:bruto->>' + OPC.campoEtapaIA).limit(20000)),
       q(sb.from('vw_qualidade').select('negocio_id,titulo,quando,detalhe').eq('alerta', 'reuniao_sem_marcacao').limit(2000)),
       q(sb.from('vw_calls').select('*').gte('data_call', ini).order('data_call', { ascending: false }).limit(2000)).catch(function () { return []; }),
       Promise.all(periodosBase(hoje0).map(function (p) { return q(sb.rpc('closer_periodo', { p_ini: p[0], p_fim: p[1] })).then(function (rows) { return [p[0] + '|' + p[1], rows]; }); })),
@@ -225,6 +231,7 @@
       d.closers = rr[1].filter(function (c) { return c.ativo; }).map(function (c) { return { id: String(c.opcao_id), nome: c.nome, curto: c.nome.split(' ')[0] === 'Maria' ? c.nome : c.nome.split(' ')[0], entrou: c.entrou_em }; }).sort(function (a, b) { return a.nome < b.nome ? -1 : 1; });
       d.sdrs = rr[2].filter(function (s) { return s.ativo && s.tipo !== 'ia'; }).map(function (s) { return { id: String(s.opcao_id), nome: s.nome, curto: s.nome, entrou: s.entrou_em, cad: OPC.cadeiraSdr[s.opcao_id] || 'sdr' }; }).sort(function (a, b) { return a.nome < b.nome ? -1 : 1; });
       d.nomeSdr = {}; rr[2].forEach(function (s) { d.nomeSdr[String(s.opcao_id)] = s.nome; });
+      d.iaIds = rr[2].filter(function (s) { return s.tipo === 'ia'; }).map(function (s) { return String(s.opcao_id); });
       d.faixas = rr[3];
       d.cd = {}; rr[4].forEach(function (r) { var k = String(r.opcao_id); (d.cd[k] = d.cd[k] || {})[r.dia] = { calls: N(r.calls), vendas: N(r.vendas), fat: N(r.faturamento), cash: N(r.cash) }; });
       d.sd = {}; rr[5].forEach(function (r) { var k = String(r.opcao_id); (d.sd[k] = d.sd[k] || {})[r.dia] = { ag: N(r.agendamentos), re: N(r.realizadas), ns: N(r.noshow), fu: N(r.a_realizar) }; });
@@ -334,7 +341,7 @@
       if (a.feita || OPC.tiposReuniao.indexOf(a.tipo) >= 0) return;
       var dia = a.data_brt || a.data, dono = a.closer_opcao != null ? String(a.closer_opcao) : sdrDoUsuario[a.owner_id];
       if (!dia || dia >= D.hoje || !dono || !(D.ehCloser[dono] || D.ehSdr[dono])) return;
-      out.push(['fup', dono, a.negocio_id, a.lead || a.assunto, (OPC.rotAtividade[a.tipo] || rot({}, a.tipo)) + ' · venceu ' + ddmm(dia)]);
+      out.push(['fup', dono, a.negocio_id, a.lead || a.assunto, (OPC.rotAtividade[a.tipo] || rot({}, a.tipo)) + ' · venceu ' + ddmm(dia), a.assunto || '', a.id]);
     });
     D.pend = out; return out;
   }
@@ -356,6 +363,32 @@
   function celHora(n) { var h = horaCall(n); return '<td class="n">' + (h ? '<b style="font-weight:500">' + h + '</b>' : '<span style="color:var(--texto-2)">-</span>') + '</td>'; }
   function celMeet(n) { var a = agCall(n); return '<td>' + (a && a.meet_url ? '<a class="lk" href="' + esc(a.meet_url) + '" target="_blank" rel="noopener" title="Abre a sala do Meet">Entrar</a>' : '<span style="color:var(--texto-2)">-</span>') + '</td>'; }
   function callsDoDia(dia, filtro) { return D.neg.filter(function (n) { return n.data_reuniao === dia && filtro(n); }); }
+  /* ---------- SDR e Social Seller (Japa, 21/12): agenda do time, tarefas da IA, estagnados ---------- */
+  function metaDoDia(d) { if (D.naoUteis.indexOf(d) >= 0) return 0; var w = dataDe(d).getDay(); return w === 0 ? 0 : (w === 6 ? OPC.metaReunioesDia.sabado : OPC.metaReunioesDia.util); }
+  function proxDiaMeta(d) { var x = soma(d, 1); for (var i = 0; i < 10 && !metaDoDia(x); i++) x = soma(x, 1); return x; }
+  // reuniões na agenda dos closers no dia: atividades de call (Reunião Realizada e 2ª reunião) com a data do dia, feitas ou não
+  function agendaDoDia(d) { var s = {}; (D.ativ || []).forEach(function (a) { if (OPC.tiposCall.indexOf(a.tipo) >= 0 && a.negocio_id && (a.data_brt || a.data) === d) s[a.negocio_id] = 1; }); return Object.keys(s).length; }
+  function tarefasIA(id) {
+    var u = OPC.usuarioSdr[id], conf = [], esp = [];
+    (D.ativ || []).forEach(function (a) {
+      if (a.feita || a.owner_id !== u || String(a.assunto || '').indexOf(OPC.iaPrefixo) !== 0) return;
+      var dia = a.data_brt || a.data;
+      if (String(a.assunto).indexOf(OPC.iaConfirmar) === 0) { if (dia === D.hoje) conf.push(a); } else esp.push(a);   // confirmação de outro dia vira atividade vencida
+    });
+    return { conf: conf, esp: esp };
+  }
+  function utcDe(s) { if (!s) return null; var t = String(s).replace(' ', 'T'); return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z'); }
+  function estagnados(id) {
+    var u = OPC.usuarioSdr[id], agora = Date.now();
+    return D.neg.filter(function (n) {
+      // rotten_time do Pipedrive = momento em que o negócio apodrece (última atualização + dias da etapa); sem ele, conta pela config
+      var lim = OPC.diasEstagnado[n.stage_id]; if (n.status !== 'open' || n.owner_id !== u || !lim) return false;
+      var upd = utcDe(n.upd), rot = utcDe(n.rot) || (upd ? new Date(upd.getTime() + lim * 864e5) : null); if (!rot || !upd) return false;
+      n.dias_parado = Math.floor((agora - upd) / 864e5); return agora > rot.getTime();
+    }).sort(function (a, b) { return b.dias_parado - a.dias_parado; });
+  }
+  function pararamResponder(id) { var u = OPC.usuarioSdr[id]; return D.neg.filter(function (n) { return n.status === 'open' && n.owner_id === u && OPC.etapaIASemResposta.indexOf(String(n.etapa_ia)) >= 0; }); }
+  function assuntoIA(a) { return String(a.assunto || '').replace(OPC.iaPrefixo, '').trim(); }
   function sitCall(n) { if (n.reuniao_realizada === OPC.realizada.sim) return '<span class="c-badge s-bom">realizada</span>'; if (n.reuniao_realizada === OPC.realizada.noshow) return '<span class="c-badge s-ruim">no-show</span>'; if (n.status === 'lost') return '<span class="tag">perdido</span>'; return '<span class="tag">agendada</span>'; }
 
   /* ======================================================================
@@ -621,7 +654,7 @@
      ====================================================================== */
   function fazerHtml(id) {
     var g = [], cl = D.ehCloser[id], minhas = function (cat) { return pendencias().filter(function (p) { return p[0] === cat && daPessoa(p, id); }); };
-    var item = function (rot, frase, sev, its) { g.push({ titulo: '<span class="p-faz"><b>' + rot + '</b>' + frase + '</span>', cels: [its && its.length ? '<span class="c-badge ' + sev + '">' + its.length + '</span>' : ''], filhos: (its || []).map(function (p) { return [lk(p[0], p[1]) + ' <small style="color:var(--texto-2)">' + esc(p[2]) + '</small>', '']; }) }); };
+    var item = function (rot, frase, sev, its, num) { var n = num != null ? num : (its && its.length); g.push({ titulo: '<span class="p-faz"><b>' + rot + '</b>' + frase + '</span>', cels: [n ? '<span class="c-badge ' + sev + '">' + n + '</span>' : (num === 0 ? '<span class="c-badge s-bom">✓</span>' : '')], filhos: (its || []).map(function (p) { return [lk(p[0], p[1]) + ' <small style="color:var(--texto-2)">' + esc(p[2]) + '</small>', '']; }) }); };
     var pe = function (l) { return l.map(function (p) { return [p[2], p[3], p[4]]; }); }, pl = function (n, s, p2) { return n === 1 ? s : p2; };
     if (cl) {
       var ct = D.abertosFinais.filter(function (n) { return n.vendedor_reuniao === id && OPC.etapas.contrato.indexOf(n.stage_id) >= 0; });
@@ -632,7 +665,17 @@
       var ns = minhas('noshow'); if (ns.length) item('Reagendar no-show', ns.length + pl(ns.length, ' lead não apareceu', ' leads não apareceram') + ' na última semana.', 's-ok', pe(ns));
       // (21/12) o item "Comissão" saiu daqui: o Meu dia fica só com tarefas do dia; a comissão virou alavanca em Minha comissão
     } else {
-      var fu2 = minhas('fup'); if (fu2.length) item('Follow-ups vencidos', fu2.length + pl(fu2.length, ' atividade', ' atividades') + ' com data passada e ainda não ' + pl(fu2.length, 'concluída', 'concluídas') + ' no Pipedrive.', 's-ok', pe(fu2));
+      // SDR e Social Seller (Japa, 21/12): meta de reuniões do time, tarefas da IA, sem retorno, vencidas e estagnados
+      var mh = metaDoDia(D.hoje), agH = agendaDoDia(D.hoje), fh = Math.max(0, mh - agH);
+      if (mh) item('Agendar para fechar hoje', fh ? 'A agenda dos closers tem ' + agH + pl(agH, ' reunião', ' reuniões') + ' hoje. Faltam ' + fh + ' para as ' + mh + ' do dia (meta do time).' : 'Meta do dia batida: ' + agH + ' reuniões na agenda dos closers hoje (meta ' + mh + ').', fh ? 's-ruim' : 's-bom', null, fh);
+      var dA = proxDiaMeta(D.hoje), mA = metaDoDia(dA), agA = agendaDoDia(dA), fA = Math.max(0, mA - agA), rotA = dA === soma(D.hoje, 1) ? 'amanhã' : DIAS[dataDe(dA).getDay()].split('-')[0].toLowerCase();
+      item('Agendar para ' + rotA + ' (' + ddmm(dA) + ')', fA ? 'Já ' + pl(agA, 'tem ', 'são ') + agA + pl(agA, ' reunião', ' reuniões') + ' na agenda. Faltam ' + fA + ' para as ' + mA + '.' : 'Agenda já cheia: ' + agA + ' reuniões para ' + mA + ' de meta.', fA ? 's-ok' : 's-bom', null, fA);
+      var tia = tarefasIA(id);
+      if (tia.conf.length) item('Confirmar presença', tia.conf.length + pl(tia.conf.length, ' lead não respondeu', ' leads não responderam') + ' aos lembretes da IA. Liga e confirma antes da call.', 's-ruim', tia.conf.map(function (a) { return [a.negocio_id, a.lead || 'Lead sem negócio vinculado', assuntoIA(a).replace(/\s*\(.*$/, '')]; }));
+      if (tia.esp.length) item('Lead esperando você', tia.esp.length + pl(tia.esp.length, ' conversa que a IA', ' conversas que a IA') + ' passou para um humano. O lead está esperando resposta.', 's-ruim', tia.esp.map(function (a) { return [a.negocio_id, a.lead || 'Lead sem negócio vinculado', assuntoIA(a)]; }));
+      var pr = pararamResponder(id); if (pr.length) item('Lead parou de responder', pr.length + pl(pr.length, ' lead que a IA marcou', ' leads que a IA marcou') + ' como sem resposta. Faz a última tentativa por ligação ou perde o negócio.', 's-ok', pr.map(function (n) { return [n.id, n.titulo, OPC.nomeEtapa[n.stage_id] || 'em aberto']; }));
+      var jaListadas = {}; tia.conf.concat(tia.esp).forEach(function (a) { jaListadas[a.id] = 1; }); var fu2 = minhas('fup').filter(function (p) { return !jaListadas[p[6]]; }); if (fu2.length) item('Atividades vencidas', fu2.length + pl(fu2.length, ' atividade', ' atividades') + ' com data passada e ainda não ' + pl(fu2.length, 'concluída', 'concluídas') + ' no Pipedrive.', 's-ok', pe(fu2));
+      var eg = estagnados(id); if (eg.length) item('Negócios estagnados', eg.length + pl(eg.length, ' negócio', ' negócios') + ' sem movimento além do prazo da etapa no Pipedrive.', 's-ok', eg.map(function (n) { return [n.id, n.titulo, n.dias_parado + ' dias sem movimento em ' + (OPC.nomeEtapaSdr[n.stage_id] || OPC.nomeEtapa[n.stage_id] || 'etapa') + ' (limite ' + OPC.diasEstagnado[n.stage_id] + ')']; }));
       var en = minhas('entrada'); if (en.length) item('Zerar a Entrada', en.length + ' leads de ontem ainda na Entrada. Quem responde primeiro agenda mais.', 's-ok', pe(en));
       var ns2 = minhas('noshow'); if (ns2.length) item('Reagendar no-show', ns2.length + pl(ns2.length, ' lead não apareceu', ' leads não apareceram') + ' e ainda não ' + pl(ns2.length, 'foi reagendado', 'foram reagendados') + '.', 's-ok', pe(ns2));
     }
@@ -686,10 +729,19 @@
     }
     var s = D.ehSdr[id], soc = s.cad === 'social', nomeAg = soc ? 'Oportunidades' : 'Agendamentos', ps = periodo('semana', semanaDe(D.hoje)[0]);
     var agh = sdPer(id, D.hoje, D.hoje).ag, w = sdPer(id, ps.ini, ps.ate).ag, pj = ps.dd ? Math.round(w / ps.dd * ps.du) : null;
-    var mq = callsDoDia(D.hoje, function (n) { return n.pre_vendas_reuniao === id; });
-    h += '<div class="kpis">' + kpi(nomeAg + ' hoje', int(agh), 'sem meta individual definida') + kpi(nomeAg + ' na semana', int(w), pj == null ? '' : 'no ritmo atual termina em <b>' + pj + '</b>') + kpi('Reuniões que marquei para hoje', int(mq.length), 'com os closers') + '</div>';
+    // reuniões de hoje: as que a pessoa marcou e as da IA SDR (o SDR confirma a presença dessas também)
+    var ehIA = function (n) { return (D.iaIds || []).indexOf(n.pre_vendas_reuniao) >= 0; };
+    var mq = callsDoDia(D.hoje, function (n) { return n.pre_vendas_reuniao === id || ehIA(n); }), mqIA = mq.filter(ehIA).length;
+    var confPor = {}; tarefasIA(id).conf.forEach(function (a) { if (a.negocio_id) confPor[a.negocio_id] = a; });
+    var mh2 = metaDoDia(D.hoje), agH2 = agendaDoDia(D.hoje);
+    h += '<div class="kpis">' + kpi(nomeAg + ' hoje', int(agh), 'feitos por você hoje') + kpi(nomeAg + ' na semana', int(w), pj == null ? '' : 'no ritmo atual termina em <b>' + pj + '</b>') +
+      kpi('Agenda dos closers hoje', int(agH2) + (mh2 ? ' <small>de ' + mh2 + '</small>' : ''), mh2 ? (agH2 >= mh2 ? 'meta do dia batida' : 'faltam ' + (mh2 - agH2) + ' para a meta do time') : 'dia sem meta') +
+      kpi('Reuniões de hoje para acompanhar', int(mq.length), int(mq.length - mqIA) + ' suas · ' + int(mqIA) + ' da IA') + '</div>';
     h += fazerHtml(id);
-    h += secao('Reuniões que marquei para hoje', '', mq.length ? tabela('lista p-fixa', C([['Horário', 'n'], 'Lead', 'Closer', 'Situação']), mq.slice().sort(porHora).map(function (n) { return '<tr>' + celHora(n) + '<td>' + lk(n.id, n.titulo) + '</td><td>' + esc(D.ehCloser[n.vendedor_reuniao] ? D.ehCloser[n.vendedor_reuniao].nome : '-') + '</td><td>' + sitCall(n) + '</td></tr>'; })) : '<p class="p-par" style="margin:0">Nenhuma reunião marcada por você para hoje.</p>');
+    h += secao('Reuniões de hoje para acompanhar', 'as que você marcou e as da IA SDR', mq.length ? tabela('lista p-fixa', C([['Horário', 'n'], 'Lead', 'Closer', 'Agendado por', 'Presença', 'Situação']), mq.slice().sort(porHora).map(function (n) {
+      var cf = confPor[n.id];
+      return '<tr>' + celHora(n) + '<td>' + lk(n.id, n.titulo) + '</td><td>' + esc(D.ehCloser[n.vendedor_reuniao] ? D.ehCloser[n.vendedor_reuniao].nome : '-') + '</td><td>' + (ehIA(n) ? 'IA SDR' : 'Você') + '</td><td>' +
+        (cf ? '<span class="c-badge s-ruim">confirmar</span>' : '<span style="color:var(--texto-2)">-</span>') + '</td><td>' + sitCall(n) + '</td></tr>'; })) : '<p class="p-par" style="margin:0">Nenhuma reunião sua ou da IA para hoje.</p>');
     return h + checklistHtml(id, s.cad);
   }
   function vDesemp(id) {
@@ -709,19 +761,88 @@
       var dias = p.dias.filter(function (d) { return d <= p.ate; }), fpe = function (a, b) { return clPer(id, a, b); }, r = rDe(id, p);
       return h + '<div class="c-graficos">' + graficoRitmo('Faturamento acumulado (US$)', acum(fpe, dias, 'fat'), p.dias, r.mfat, true) + graficoRitmo('Calls realizadas acumuladas', acum(fpe, dias, 'calls'), p.dias, r.mcalls, false) + '</div>';
     }
-    var s = D.ehSdr[id], soc = s.cad === 'social', nomeAg = soc ? 'Oportunidades' : 'Agendamentos', t = sdPer(id, p.ini, p.ate), ta = sdPer(id, aa[0], aa[1]), ja = t.ag - t.fu;
-    h += '<div class="kpis">' + kpi(nomeAg, int(t.ag), s.entrou && aa[0] < s.entrou ? 'sem período anterior para comparar' : hvar(t.ag - ta.ag, int) + ' ' + (tipo === 'semana' ? 'vs. semana anterior' : 'vs. mês anterior')) + kpi('Show', int(t.re) + (ja ? ' <small>de ' + ja + '</small>' : ''), 'das reuniões que já deviam ter acontecido') + kpi('No-show', int(t.ns), int(t.fu) + ' ainda a acontecer') + kpi('Show-up', ja ? pct(t.re / ja) : '-', 'show ÷ reuniões que já deviam ter acontecido') + '</div>';
-    var dl = Object.keys(D.sd[id] || {}).filter(function (d) { return d >= p.ini && d <= p.ate; }).sort().reverse();
-    var tabDias = tabela('matriz c-tabela p-fixa', C(['Dia', nomeAg, 'Show', 'No-show', 'A acontecer']), dl.length ? dl.map(function (d) { var x = D.sd[id][d]; return '<tr><th>' + ddmm(d) + '</th><td>' + x.ag + '</td><td>' + x.re + '</td><td>' + x.ns + '</td><td>' + x.fu + '</td></tr>'; }) : ['<tr><th>-</th><td colspan="4" style="text-align:left;color:var(--texto-2)">' + (soc ? 'Nenhuma oportunidade' : 'Nenhum agendamento') + ' no período</td></tr>']);
-    if (tipo === 'semana') {
-      var w4s = [3, 2, 1, 0].map(function (i) { return [soma(p.ini, -7 * i), soma(p.ini, -7 * i + 6)]; }), vv = w4s.map(function (w) { return s.entrou && w[1] < s.entrou ? null : sdPer(id, w[0], w[1] < D.hoje ? w[1] : D.hoje).ag; });
-      return h + '<div class="c-graficos">' + graf(nomeAg + ' nas últimas 4 semanas', '', semanasHtml(vv, w4s.map(function (w) { return 'S' + numSemana(w[0]); }), null, false, p.atual && p.dd ? vv[3] / p.dd * p.du : null)) + graf(nomeAg + ' por dia da semana', 'semana ' + p.num, tabDias) + '</div>';
+    return vDesempSdr(id, p, aa, h);
+  }
+  /* MEU DESEMPENHO do SDR (Japa, 21/12): foco na meta de calls realizadas da empresa e no funil da pessoa.
+     Fontes (só gestor): sdr_funil, realizadas_periodo e sdr_atividades (migrations 0030 e 0031); meta = soma das metas
+     de calls dos closers no período (closer_periodo), a mesma da tela SDRs. */
+  var SF = {}, SF_LOAD = {};
+  function dadosSdr(p, aa) {
+    var k = p.ini + '|' + p.ate; if (SF[k]) return SF[k];
+    if (!SF_LOAD[k]) {
+      var rpc = function (nome, a, b) { return q(sb.rpc(nome, { p_ini: a, p_fim: b })); };
+      SF_LOAD[k] = Promise.all([rpc('sdr_funil', p.ini, p.ate), rpc('realizadas_periodo', p.ini, p.ate), rpc('sdr_atividades', p.ini, p.ate),
+        antDentro(aa) ? rpc('sdr_funil', aa[0], aa[1]) : Promise.resolve([])]).then(function (r) {
+        SF[k] = { fun: r[0].filter(function (x) { return x.dia == null; }), real: r[1], atv: r[2].filter(function (x) { return x.dia == null; }), ant: r[3].filter(function (x) { return x.dia == null; }) }; desenhar();
+      }, function (e) { SF[k] = { erro: (e && e.message) || String(e) }; desenhar(); });
     }
-    var cum = [0]; p.dias.filter(function (d) { return d <= p.ate; }).forEach(function (d) { cum.push(sdPer(id, p.ini, d).ag); });
-    return h + '<div class="c-graficos">' + graficoRitmo(soc ? 'Oportunidades acumuladas' : 'Agendamentos acumulados', cum, p.dias, null, false) + graf(nomeAg + ' por dia', '', '<div class="p-rolar">' + tabDias + '</div>') + '</div>';
+    return null;
+  }
+  var ETAPAS_SDR = [
+    { k: 'mqls', de: 'leads', rot: 'MQL sobre leads', dica: '' },
+    { k: 'ligados', de: 'mqls', rot: 'ligar para os MQLs', dica: 'Todo MQL precisa receber ligação no mesmo dia. Quem liga primeiro agenda mais.' },
+    { k: 'atendidos', de: 'ligados', rot: 'fazer o lead atender', dica: 'Varie o horário das ligações e mande WhatsApp antes de ligar, avisando que vai ligar.' },
+    { k: 'conversados', de: 'atendidos', rot: 'segurar a conversa (+1 min)', dica: 'Nos primeiros 30 segundos, diga quem é, por que está ligando e faça uma pergunta sobre o objetivo dele nos EUA.' },
+    { k: 'agendamentos', de: 'mqls', rot: 'transformar MQL em agendamento', dica: 'Mais tentativas por lead: ligação, WhatsApp e nova ligação no dia seguinte antes de desistir.' },
+    { k: 'realizadas', de: 'agendamentos', rot: 'fazer o lead aparecer na call', dica: 'Confirme a presença de cada reunião no dia e reagende o no-show na hora. Agendamento que não acontece não conta na meta.' }
+  ];
+  function somaF(rows) { var t = {}; ['leads', 'mqls', 'ligacoes', 'ligados', 'atendidos', 'conversados', 'agendamentos', 'realizadas', 'noshow'].forEach(function (c) { t[c] = rows.reduce(function (a, x) { return a + N(x[c]); }, 0); }); return t; }
+  function vDesempSdr(id, p, aa, h) {
+    var s = D.ehSdr[id], soc = s.cad === 'social', dd = dadosSdr(p, aa), vsRot = p.tipo === 'semana' ? 'vs. semana anterior' : 'vs. mês anterior';
+    if (!dd) return h + '<p class="painel-msg">Carregando...</p>';
+    if (dd.erro) return h + '<p class="painel-msg painel-erro">Erro ao carregar: ' + esc(dd.erro) + '</p>';
+    // 1. meta de calls realizadas da empresa
+    var mt = rTime(p).mcalls, tot = dd.real.reduce(function (a, x) { return a + x.realizadas; }, 0);
+    var minhas = dd.real.filter(function (x) { return x.quem === s.nome; }).reduce(function (a, x) { return a + x.realizadas; }, 0);
+    var porDia = {}; dd.real.forEach(function (x) { var d = String(x.dia).slice(0, 10), u = d; if (!util(u)) { u = p.dias.filter(function (z) { return z <= d; }).pop() || p.dias[0]; } porDia[u] = (porDia[u] || 0) + x.realizadas; });
+    var cum = [0], ac = 0; p.dias.filter(function (d) { return d <= p.ate; }).forEach(function (d) { ac += porDia[d] || 0; cum.push(ac); });
+    var meta = '';
+    if (mt) {
+      var idl = p.atual ? mt * p.dd / p.du : null, pj = p.atual ? (p.dd ? tot / p.dd * p.du : null) : tot;
+      meta = '<div class="c-graficos">' + graficoRitmo('Calls realizadas da empresa (acumuladas)', cum, p.dias, mt, false, { W: 1000, H: 280 }) + '</div>' +
+        '<div class="h-metas"><div class="h-meta-item"><span class="h-item-rot">Calls realizadas da empresa</span><span class="h-item-val">' + int(tot) + ' <small>de ' + int(Math.round(mt)) + '</small></span>' +
+        '<div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(tot / mt * 100)) + '%"></div>' +
+        (idl != null ? '<div class="regua-ideal" style="left:' + Math.min(100, Math.round(idl / mt * 100)) + '%" title="Ideal até hoje (dias úteis)"></div>' : '') +
+        (pj != null && p.atual ? '<div class="regua-marco" style="left:' + Math.min(100, Math.round(pj / mt * 100)) + '%" title="Onde fecha no ritmo atual"></div>' : '') + '</div>' +
+        '<span class="h-item-sub">' + nf0.format(tot / mt * 100) + '% da meta' + (idl != null ? ' · traço tracejado: ideal até hoje (' + int(Math.round(idl)) + ')' : '') + (pj != null && p.atual ? ' · traço cheio: onde fecha no ritmo atual (' + int(Math.round(pj)) + ')' : '') + '</span>' +
+        '<span class="h-item-sub p-sua-parte">Suas realizadas: <b>' + int(minhas) + '</b>' + (tot ? ' (' + pct(minhas / tot) + ' das ' + int(tot) + ' da empresa)' : '') + '</span></div></div>';
+    } else meta = '<p class="p-par" style="margin:0">Sem meta de calls dos closers cadastrada neste período.</p>';
+    h += secao('Meta de calls realizadas', 'a meta é da empresa: cada call que você coloca na agenda e acontece conta aqui', meta);
+    // 2. seu funil no período
+    var eu = somaF(dd.fun.filter(function (x) { return String(x.opcao_id) === id; })), ant = somaF(dd.ant.filter(function (x) { return String(x.opcao_id) === id; }));
+    var temAnt = dd.ant.length > 0 && !(s.entrou && aa[0] < s.entrou), liga = eu.ligacoes > 0 || ant.ligacoes > 0;
+    var cmp = function (c) { return temAnt ? hvar(eu[c] - ant[c], int) + ' ' + vsRot : ''; };
+    var cards = [kpi('Leads', int(eu.leads), cmp('leads')), kpi('MQLs', int(eu.mqls), cmp('mqls'))];
+    if (liga) cards.push(kpi('Leads ligados', int(eu.ligados), int(eu.ligacoes) + ' ligações'), kpi('Atendidos', int(eu.atendidos), pct(eu.ligados ? eu.atendidos / eu.ligados : null) + ' dos ligados'), kpi('Conversa +1 min', int(eu.conversados), pct(eu.atendidos ? eu.conversados / eu.atendidos : null) + ' dos atendidos'));
+    cards.push(kpi(soc ? 'Oportunidades' : 'Agendamentos', int(eu.agendamentos), cmp('agendamentos')), kpi('Realizadas', int(eu.realizadas), cmp('realizadas')),
+      kpi('Show-up', eu.agendamentos ? pct(eu.realizadas / eu.agendamentos) : '-', 'realizadas ÷ agend. · ' + int(eu.noshow) + ' no-show'));
+    // gargalo: a etapa em que a pessoa está mais abaixo do time (mínimo de 5 na base)
+    // comparação com os SDRs humanos (a IA não tem leads nem ligações); etapas de ligação só para quem liga
+    var time = somaF(dd.fun.filter(function (x) { return x.tipo !== 'ia'; })), pior = null;
+    ETAPAS_SDR.forEach(function (e) {
+      if (!e.dica || eu[e.de] < 5 || !time[e.de] || !time[e.k]) return;
+      if (!liga && (e.k === 'ligados' || e.k === 'atendidos' || e.k === 'conversados')) return;
+      var meu = eu[e.k] / eu[e.de], dele = time[e.k] / time[e.de], r = meu / dele;
+      if (r < 0.9 && (!pior || r < pior.r)) pior = { e: e, meu: meu, time: dele, r: r };
+    });
+    var trava = pior ? banner('<b>Onde você mais perde: ' + esc(pior.e.rot) + '.</b> Você está em ' + pct(pior.meu) + ', o time está em ' + pct(pior.time) + '. ' + esc(pior.e.dica), 'alvo') : '';
+    h += secao('Seu funil', 'mesmos números da tela SDRs, contando leads diferentes no dia de cada evento', '<div class="kpis">' + cards.join('') + '</div>' + trava);
+    // 3. suas atividades no Pipedrive
+    var at = dd.atv.filter(function (x) { return String(x.opcao_id) === id && x.feitas > 0; }).sort(function (a, b) { return b.feitas - a.feitas; });
+    var max = at.length ? at[0].feitas : 0, tA = at.reduce(function (a, x) { return a + x.feitas; }, 0), sis = dd.atv.filter(function (x) { return String(x.opcao_id) === id; }).reduce(function (a, x) { return a + x.pelo_sistema; }, 0);
+    h += secao('Suas atividades no Pipedrive <span class="p-conta p-conta-n">' + int(tA) + '</span>', 'concluídas no período, por tipo', at.length ? '<div class="atv-grupo">' + at.map(function (x) {
+      return '<div class="atv-linha atv-larga"><span class="atv-nome">' + esc(x.rotulo) + '</span><span class="atv-trilho"><span class="atv-barra" style="width:' + (x.feitas / max * 100).toFixed(1) + '%;background:var(--navy)"></span></span><span class="atv-val">' + int(x.feitas) + '</span></div>';
+    }).join('') + '</div>' + (sis ? '<p class="nota">Mais ' + int(sis) + ' fechadas pelo sistema (limpeza automática), que não contam.</p>' : '') : '<p class="p-par" style="margin:0">Nenhuma atividade concluída no período.</p>');
+    // 4. realizadas nas últimas 4 semanas (pelo dia da reunião, do que você agendou)
+    var w4 = [3, 2, 1, 0].map(function (i) { var w = semanaDe(D.hoje)[0]; return [soma(w, -7 * i), soma(w, -7 * i + 6)]; });
+    var vv = w4.map(function (w) { return s.entrou && w[1] < s.entrou ? null : D.neg.filter(function (n) { return n.pre_vendas_reuniao === id && n.reuniao_realizada === OPC.realizada.sim && n.data_reuniao >= w[0] && n.data_reuniao <= w[1]; }).length; });
+    var pw = periodo('semana', w4[3][0]);
+    h += '<div class="c-graficos">' + graf('Suas calls realizadas nas últimas 4 semanas', '', semanasHtml(vv, w4.map(function (w) { return 'S' + numSemana(w[0]); }), null, false, pw.dd && vv[3] != null ? vv[3] / pw.dd * pw.du : null)) + '</div>';
+    return h;
   }
   /* comissão: cartões + barra única com os degraus dentro (closer_periodo e faixas_comissao) */
   function vComissao(id) {
+    if (!D.ehCloser[id]) return '<div class="painel-vazio"><h2>Minha comissão: em construção</h2><p>A regra de comissão do SDR e da Social Seller ainda está sendo definida. Quando estiver pronta, aparece aqui no mesmo formato da comissão dos closers.</p></div>';
     var m0 = D.hoje.slice(0, 8) + '01', ini = ST.cmes || m0, p = periodo('mes', ini), l = linhaPer(id, p.ini, p.fim);
     var h = '<div class="painel-cabeca">' + filtroVer('mes', p.ini, '', 'setCM', true) + '<p class="periodo">' + p.cab + '</p></div>';
     if (!l) return h + vazio('Sem dados de comissão para este mês', '');
@@ -900,8 +1021,8 @@
   function vColab() {
     var id = pessoaPadrao(); if (!id) return vazio('Nenhuma pessoa ativa', '');
     var cl = D.ehCloser[id], s = D.ehSdr[id];
-    var abas = [['dia', 'Meu dia'], ['desemp', 'Meu desempenho']].concat(cl ? [['comissao', 'Minha comissão'], ['mcalls', 'Minhas calls']] : []).concat([['rcf', 'RCF']]);
-    if (!cl && (ST.aba === 'mcalls' || ST.aba === 'comissao')) ST.aba = 'dia';
+    var abas = [['dia', 'Meu dia'], ['desemp', 'Meu desempenho'], ['comissao', 'Minha comissão']].concat(cl ? [['mcalls', 'Minhas calls']] : []).concat([['rcf', 'RCF']]);
+    if (!cl && ST.aba === 'mcalls') ST.aba = 'dia';
     var h = '<div class="painel-cabeca">' + seletor('Pessoa', pessoasOp(), id, 'setPessoa') + cabPessoa(id, DIAS[dataDe(D.hoje).getDay()] + ', ' + ddmm(D.hoje) + '/' + D.hoje.slice(0, 4)) + '</div>';
     h += '<div class="p-abas">' + botoes(abas, ST.aba, 'setAba') + '</div>';
     if (ST.aba === 'desemp') return h + vDesemp(id);
