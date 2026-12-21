@@ -233,3 +233,14 @@
 /* quatro cartões sempre na mesma linha (sem cartão sozinho embaixo); em tela estreita, dois por linha como no portal */
 .pp .kpis:has(> .kpi:nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 900px) { .pp .kpis:has(> .kpi:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Suas alavancas (Minha comissão) · 21/12 */
+.pp .p-alav-abre {margin: 0 0 14px; font-size: 16px; line-height: 1.5; color: var(--navy); font-weight: 500;}
+.pp .p-alavs {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;}
+.pp .p-alav {background: var(--branco); border: 1px solid #ebe5e2; border-left: 3px solid var(--whiskey); border-radius: var(--raio); padding: 14px 16px;}
+.pp .p-alav b {display: block; font-family: var(--f-titulo); font-weight: 400; font-size: 17px; color: var(--navy); margin-bottom: 6px;}
+.pp .p-alav p {margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--texto);}
+.pp .p-alav p strong {color: var(--navy);}
+.pp .p-alav .p-alav-hoje {margin-top: 8px; font-weight: 600; color: var(--whiskey);}
+.pp .p-alav-fecha {margin: 14px 0 0; font-size: 14px; font-weight: 600; color: var(--navy);}
+@media (max-width: 900px) { .pp .p-alavs {grid-template-columns: 1fr;} }

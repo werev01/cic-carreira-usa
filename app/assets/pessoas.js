@@ -630,8 +630,7 @@
       var pa = minhas('parado'); if (pa.length) item('Negócios parados', pa.length + pl(pa.length, ' negócio', ' negócios') + ' há mais de ' + OPC.diasParado + ' dias úteis na mesma etapa depois da call.', 's-ok', pe(pa));
       var fu = minhas('fup'); if (fu.length) item('Follow-ups vencidos', fu.length + pl(fu.length, ' atividade', ' atividades') + ' com data passada e ainda não ' + pl(fu.length, 'concluída', 'concluídas') + ' no Pipedrive.', 's-ok', pe(fu));
       var ns = minhas('noshow'); if (ns.length) item('Reagendar no-show', ns.length + pl(ns.length, ' lead não apareceu', ' leads não apareceram') + ' na última semana.', 's-ok', pe(ns));
-      var m0 = D.hoje.slice(0, 8) + '01', l = linhaPer(id, m0, fimDoMes(m0));
-      if (l && l.prox_degrau && N(l.falta_prox_usd) > 0) { var tk = N(l.meta_ticket) || 2000, nv = Math.ceil(N(l.falta_prox_usd) / tk); item('Comissão', 'Mais ' + nv + pl(nv, ' venda', ' vendas') + ' no ticket de ' + usd0(tk) + ' e você passa de ' + esc(l.degrau || 'Abaixo do piso') + ' para ' + esc(l.prox_degrau) + '.', '', null); }
+      // (21/12) o item "Comissão" saiu daqui: o Meu dia fica só com tarefas do dia; a comissão virou alavanca em Minha comissão
     } else {
       var fu2 = minhas('fup'); if (fu2.length) item('Follow-ups vencidos', fu2.length + pl(fu2.length, ' atividade', ' atividades') + ' com data passada e ainda não ' + pl(fu2.length, 'concluída', 'concluídas') + ' no Pipedrive.', 's-ok', pe(fu2));
       var en = minhas('entrada'); if (en.length) item('Zerar a Entrada', en.length + ' leads de ontem ainda na Entrada. Quem responde primeiro agenda mais.', 's-ok', pe(en));
@@ -726,8 +725,103 @@
     var m0 = D.hoje.slice(0, 8) + '01', ini = ST.cmes || m0, p = periodo('mes', ini), l = linhaPer(id, p.ini, p.fim);
     var h = '<div class="painel-cabeca">' + filtroVer('mes', p.ini, '', 'setCM', true) + '<p class="periodo">' + p.cab + '</p></div>';
     if (!l) return h + vazio('Sem dados de comissão para este mês', '');
-    return h + '<div class="bloco c-bloco p-rem">' + comissaoBloco(l, D.faixas, D.cfg, !p.atual, null) + '</div>';
+    return h + '<div class="bloco c-bloco p-rem">' + comissaoBloco(l, D.faixas, D.cfg, !p.atual, null) + '</div>' + (p.atual ? alavancasHtml(id, l, p) : '');
   }
+  /* ALAVANCAS (Japa, 21/12): cruza KPIs, degraus, bônus, pendências do Pipedrive e análises de call e
+     mostra o que mais mexe na comissão do closer, em tom de coach (cobrança com incentivo).
+     Regras daqui, números exatos, sem IA. Ordem: abertura pelo momento do mês, depois até 5 alavancas. */
+  function alavancasHtml(id, l, p) {
+    var c = D.ehCloser[id]; if (!c || !l) return '';
+    var nome = c.curto, cfg = D.cfg, cb = N(cfg.cambio_brl) || 5.5, cashP = N(cfg.cash_mes_pct) || 0.65, pisoCalls = N(cfg.piso_calls_bonus) || 80, bonusP = N(cfg.bonus_max_pct) || 0.015;
+    var f = N(l.faturamento) || 0, calls = N(l.realizadas) || 0, vendas = N(l.vendas) || 0, conv = N(l.conversao), tk = N(l.ticket_medio);
+    var mt = N(l.meta_ticket) || 2000, mv = N(l.meta_conversao), mc = N(l.meta_calls), dr = p.du - p.dd, proj = N(l.proj_faturamento);
+    var pl = function (n, a, b) { return n === 1 ? a : b; }, vend = function (usd) { return Math.max(1, Math.ceil(usd / mt)); };
+    var DG = [{ nome: 'Abaixo do piso', min: 0, pct: D.faixas.length ? N(D.faixas[0].comissao_pct) : 0, bonus: false }].concat(D.faixas.map(function (x) { return { nome: x.degrau, min: N(x.faturamento_min), pct: N(x.comissao_pct), bonus: !!x.libera_bonus }; }));
+    var ix = function (v) { var k = 0; DG.forEach(function (d, i) { if (v >= d.min) k = i; }); return k; };
+    var ia = ix(f), atual = DG[ia], prox = DG[ia + 1], ip = ix(proj || f);
+    var nf0 = function (v) { return String(Math.round(v)); };
+    var minhas = function (cat) { return pendencias().filter(function (x) { return x[0] === cat && daPessoa(x, id); }); };
+    var cards = [];
+    var add = function (tit, corpo, hoje) { cards.push('<div class="p-alav"><b>' + tit + '</b><p>' + corpo + '</p>' + (hoje ? '<p class="p-alav-hoje">' + hoje + '</p>' : '') + '</div>'); };
+
+    // abertura: o momento do mês
+    var lider = D.closers.every(function (o) { var r = linhaPer(o.id, p.ini, p.fim); return o.id === id || !r || N(r.faturamento) <= f; }) && f > 0;
+    var restam = dr ? 'Faltam ' + dr + pl(dr, ' dia útil', ' dias úteis') : '';
+    var abre = nome + ', ' + int(vendas) + pl(vendas, ' venda', ' vendas') + ' e ' + usd0(f) + ' no mês' + (lider ? ', o maior faturamento do time.' : '.');
+    if (!vendas) abre = nome + ', o mês ainda não tem venda sua. ' + (restam ? restam + ' e uma venda muda o clima. A primeira é a mais difícil: vai buscar.' : '');
+    else if (ia === 0) abre += (lider ? ' E mesmo assim você está abaixo do piso. ' : ' Você ainda está abaixo do piso. ') + (restam ? restam + ': dá para virar, mas não no ritmo de hoje.' : '');
+    else if (ip > ia) abre += ' Você está em ' + atual.nome + ' e, no ritmo atual, termina em ' + DG[ip].nome + '. Bom. Agora acelera, porque dá para ir além.';
+    else abre += ' Você está em ' + atual.nome + ' e, no ritmo atual, fica aí. ' + (dr ? 'Faltam ' + dr + pl(dr, ' dia útil', ' dias úteis') + ' para mudar isso.' : '');
+
+    // 1. próximo degrau e o degrau em que a taxa sobe
+    if (prox) {
+      var falta = prox.min - f, nv = vend(falta);
+      var sobe = DG.filter(function (d, i) { return i > ia && d.pct > atual.pct; })[0];
+      var txt = 'Faltam <strong>' + usd0(falta) + '</strong> para ' + esc(prox.nome) + ': ' + nv + pl(nv, ' venda', ' vendas') + ' no ticket de ' + usd0(mt) + (dr ? ', ' + (nv / dr).toFixed(1).replace('.', ',') + ' por dia útil.' : '.');
+      if (sobe && atual.pct) {
+        var nb = vend(sobe.min - f);
+        txt += ' Em ' + esc(sobe.nome) + ' (' + usd0(sobe.min) + ', faltam ' + nb + pl(nb, ' venda', ' vendas') + ') a taxa sobe de ' + pct2(atual.pct) + ' para ' + pct2(sobe.pct) + ' sobre o mês inteiro: <strong>' + nf0(100 * (sobe.pct / atual.pct - 1)) + '% a mais de comissão</strong> sobre tudo o que você vender no mês.';
+      }
+      add('O próximo degrau está a ' + nv + pl(nv, ' venda', ' vendas'), txt, 'Cada venda conta. Quem decide o degrau é você, não o calendário.');
+    }
+
+    // 2. dinheiro perto de fechar (negócios em Contrato)
+    var ct = D.abertosFinais.filter(function (n) { return n.vendedor_reuniao === id && OPC.etapas.contrato.indexOf(n.stage_id) >= 0; });
+    if (ct.length) {
+      var vct = ct.reduce(function (a, n) { return a + N(n.valor); }, 0), ic = ix(f + vct);
+      add('Tem ' + usd0(vct) + ' em Contrato', ct.length + pl(ct.length, ' negócio', ' negócios') + ' em Contrato, a um passo do sim. Fechando, você vai para ' + usd0(f + vct) + (ic > ia ? ' e sobe para <strong>' + esc(DG[ic].nome) + '</strong>' : '') + '.', 'Liga hoje. Contrato que esfria vira desconto ou vira perda.');
+    }
+
+    // 3. calls que não estão contando
+    var mk = minhas('marcar');
+    if (mk.length) {
+      var novo = calls + mk.length;
+      add(mk.length + pl(mk.length, ' call feita que não conta', ' calls feitas que não contam'),
+        'Tem ' + mk.length + pl(mk.length, ' reunião passada', ' reuniões passadas') + ' sem a marcação de Realizada. Se aconteceram, marcando você sai de ' + int(calls) + ' para <strong>' + int(novo) + ' calls</strong>' +
+        (calls < pisoCalls ? (novo >= pisoCalls ? ' e já passa das ' + pisoCalls + ' do bônus.' : '; o bônus pede ' + pisoCalls + '.') : '.'),
+        'São 10 minutos no Pipedrive. Trabalho feito e não registrado é trabalho que não existe.');
+    }
+
+    // 4. o ponto fraco das calls (análise de calls do mês)
+    var an = analiseCalls(id, p.ini, p.fim);
+    if (an.it && an.it.length) {
+      var fracos = an.it.slice().sort(function (a, b) { return a[3] - b[3] || b[2] - a[2]; }).slice(0, 2);
+      var aula = an.treinos && an.treinos[0] ? an.treinos[0].aula : null;
+      add('Onde a venda escapa nas suas calls',
+        'Nas ' + an.cs.length + ' calls analisadas do mês, <strong>' + fracos.map(function (x) { return esc(x[0]) + ' tem média ' + nota1(x[3]); }).join(' e ') + '</strong> de 10. É nesse ponto que o lead esfria e a venda escorrega.' +
+        (aula ? ' A aula mais indicada para você: ' + esc(aula) + '.' : ''),
+        'Revê a aula hoje e entra na próxima call decidido a fazer essa etapa direito.');
+    }
+
+    // 5. conversão e ticket contra a meta
+    var deveria = conv != null && mv ? Math.round(mv * calls) : 0;
+    if (conv != null && mv && conv < mv && calls >= 10 && deveria - vendas >= 1) {
+      add('Conversão abaixo da meta', 'Você converte ' + pct(conv) + ' e a meta é ' + pct(mv) + '. Com as suas ' + int(calls) + ' calls, na meta seriam <strong>' + deveria + pl(deveria, ' venda', ' vendas') + '</strong>; você fez ' + int(vendas) + '. Cada venda que fica na call é ' + usd0(mt) + ' a menos no degrau.', 'Antes do preço, garante que o lead disse por que precisa e por que agora.');
+    } else if (conv != null && mv && conv >= mv && mc && calls < mc) {
+      add('Sua conversão é boa. Falta volume', 'Você converte ' + pct(conv) + ', acima da meta de ' + pct(mv) + '. Cada call a mais vale, em média, <strong>' + usd0(conv * (tk || mt)) + '</strong> de faturamento. Você está em ' + int(calls) + ' de ' + int(mc) + ' calls.', 'Agenda cheia é o seu melhor atalho. Cobra o pré-vendas e puxa follow-up para virar call.');
+    }
+    if (tk != null && tk < mt * 0.95 && vendas) {
+      add('Ticket abaixo do mínimo', 'Seu ticket médio é ' + usd0(tk) + ', ' + usd0(mt - tk) + ' abaixo de ' + usd0(mt) + '. Nas suas ' + int(vendas) + ' vendas, isso é <strong>' + usd0((mt - tk) * vendas) + '</strong> que ficou na mesa.', 'Desconto não fecha venda, valor fecha. Segura o preço cheio.');
+    }
+
+    // 6. bônus
+    var degBonus = DG.filter(function (d) { return d.bonus; })[0];
+    if (degBonus && !l.bonus_liberado) {
+      var fFalta = Math.max(0, degBonus.min - f), cFalta = Math.max(0, pisoCalls - calls);
+      add('O bônus está na mesa', 'Libera em ' + esc(degBonus.nome) + ' (' + usd0(degBonus.min) + ') com ' + pisoCalls + ' calls ou mais. Faltam ' + (fFalta ? usd0(fFalta) : 'só as calls') + (cFalta ? (fFalta ? ' e ' : ': ') + cFalta + ' calls' : '') + '. Batendo, o bônus pode chegar a <strong>' + brl(Math.round(bonusP * Math.max(f, degBonus.min) * cb)).replace(/,\d\d$/, '') + '</strong>.', '');
+    }
+
+    // 7. pendências que travam dinheiro
+    var pa = minhas('parado'), fu = minhas('fup');
+    if (pa.length || fu.length) {
+      add('Dinheiro parado no funil', (pa.length ? pa.length + pl(pa.length, ' negócio parado', ' negócios parados') + ' há mais de ' + OPC.diasParado + ' dias úteis depois da call' : '') + (pa.length && fu.length ? ' e ' : '') + (fu.length ? fu.length + pl(fu.length, ' follow-up vencido', ' follow-ups vencidos') : '') + '. Lead que não recebe contato esquece de você.', 'Abre o Meu dia e zera essa lista antes do fim do dia.');
+    }
+
+    if (!cards.length) return '';
+    return secao('Suas alavancas', 'O que mais mexe na sua comissão agora', '<p class="p-alav-abre">' + esc(abre) + '</p><div class="p-alavs">' + cards.slice(0, 6).join('') + '</div>' +
+      '<p class="p-alav-fecha">' + (ia === 0 ? 'Ninguém fica abaixo do piso por falta de oportunidade. Escolhe uma alavanca, faz hoje e vê o número mexer.' : 'Você já provou que sabe vender. Agora é escolher uma alavanca e não largar até o fim do mês.') + '</p>');
+  }
+
   /* Bloco da comissão, reutilizado pela tela Closers do gestor (Japa, 21/12): cartões + barra dos degraus.
      l = linha de closer_periodo/closer_mes; faixas = faixas_comissao; cfg = cic_config (cambio_brl,
      cash_mes_pct, piso_calls_bonus); fim = mês encerrado; quem = primeiro nome (null = "Você"). */
