@@ -1029,3 +1029,18 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 @media (max-width: 900px) { .h-meta-painel .h-dest-dir { grid-template-columns: repeat(2, minmax(140px, 1fr)); } }
 .h-invest .h-inv-grade { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
 .h-inv-val { font-size: 16px; white-space: nowrap; }
+
+/* Tela Closers (21/12): 4 metas numa linha, tabela centralizada, traço "ideal", i da tabela */
+.c-metas.c-metas-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.c-metas-4 .c-meta { padding: 14px 16px; }
+.c-metas-4 .c-meta-topo { flex-direction: column; align-items: flex-start; gap: 4px; }
+.c-metas-4 .c-meta-val { font-size: 22px; text-align: left; }
+.c-metas-4 .c-meta-rot { font-size: 12.5px; }
+.c-metas-4 .c-linhas { font-size: 12.5px; }
+@media (max-width: 1100px) { .c-metas.c-metas-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .c-metas.c-metas-4 { grid-template-columns: 1fr; } }
+.tabela.c-tabela td, .tabela.c-tabela thead th, .tabela.c-tabela thead th:first-child, .tabela.c-tabela tbody th { text-align: center; }
+.c-tab-topo { display: flex; align-items: center; gap: 2px; margin: 18px 0 6px; }
+.c-tab-topo .c-sub { margin: 0; }
+.c-corrida h4 { margin-bottom: 20px; }
+.regua-marco-rot { position: absolute; top: -19px; transform: translateX(-50%); font-size: 10.5px; color: var(--taupe); letter-spacing: .02em; white-space: nowrap; }

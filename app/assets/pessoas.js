@@ -726,25 +726,34 @@
     var m0 = D.hoje.slice(0, 8) + '01', ini = ST.cmes || m0, p = periodo('mes', ini), l = linhaPer(id, p.ini, p.fim);
     var h = '<div class="painel-cabeca">' + filtroVer('mes', p.ini, '', 'setCM', true) + '<p class="periodo">' + p.cab + '</p></div>';
     if (!l) return h + vazio('Sem dados de comissão para este mês', '');
-    var fim = !p.atual, f = N(l.faturamento), proj = fim ? f : N(l.proj_faturamento), cb = N(D.cfg.cambio_brl) || 5.5, cash = N(D.cfg.cash_mes_pct) || 0.65;
-    var DG = [['Abaixo do piso', 0, D.faixas.length ? N(D.faixas[0].comissao_pct) : 0]].concat(D.faixas.map(function (x) { return [x.degrau, N(x.faturamento_min), N(x.comissao_pct)]; })), n = DG.length;
+    return h + '<div class="bloco c-bloco p-rem">' + comissaoBloco(l, D.faixas, D.cfg, !p.atual, null) + '</div>';
+  }
+  /* Bloco da comissão, reutilizado pela tela Closers do gestor (Japa, 21/12): cartões + barra dos degraus.
+     l = linha de closer_periodo/closer_mes; faixas = faixas_comissao; cfg = cic_config (cambio_brl,
+     cash_mes_pct, piso_calls_bonus); fim = mês encerrado; quem = primeiro nome (null = "Você"). */
+  function comissaoBloco(l, faixas, cfg, fim, quem) {
+    faixas = faixas || []; cfg = cfg || {};
+    var f = N(l.faturamento), proj = fim ? f : N(l.proj_faturamento), cb = N(cfg.cambio_brl) || 5.5, cash = N(cfg.cash_mes_pct) || 0.65;
+    var DG = [['Abaixo do piso', 0, faixas.length ? N(faixas[0].comissao_pct) : 0]].concat(faixas.map(function (x) { return [x.degrau, N(x.faturamento_min), N(x.comissao_pct)]; })), n = DG.length;
     function idx(v) { var k = 0; DG.forEach(function (d, i) { if (v >= d[1]) k = i; }); return k; }
     function pos(v) { var i = idx(v), a = DG[i][1], b = i + 1 < n ? DG[i + 1][1] : a * 1.25; return (i + Math.max(0, Math.min(1, (v - a) / (b - a)))) / n * 100; }
     var ia = idx(f), ip = idx(proj), abaixo = ia === 0, tk = N(l.meta_ticket) || 2000;
-    h += '<div class="bloco c-bloco p-rem"><div class="c-rem-grid ' + (fim ? 'p-rem3' : 'p-rem4') + '">' +
-      '<div class="c-rem-item' + (abaixo ? ' p-alerta' : '') + '"><span>' + (fim ? 'Você fechou o mês em' : 'Você hoje') + '</span><b>' + usd0(f) + '</b><em>' + esc(l.degrau || DG[ia][0]) + '</em></div>' +
+    var Q = quem || 'Você';
+    var h = '<div class="c-rem-grid ' + (fim ? 'p-rem3' : 'p-rem4') + '">' +
+      '<div class="c-rem-item' + (abaixo ? ' p-alerta' : '') + '"><span>' + (fim ? esc(Q) + ' fechou o mês em' : esc(Q) + ' hoje') + '</span><b>' + usd0(f) + '</b><em>' + esc(l.degrau || DG[ia][0]) + '</em></div>' +
       '<div class="c-rem-item"><span>' + (fim ? 'Comissão do mês' : 'Comissão estimada até agora') + '</span><b>' + brl(l.comissao_estimada_brl) + '</b><em>taxa de ' + pct2(N(l.comissao_pct)) + ' sobre o cash collected</em></div>' +
-      '<div class="c-rem-item"><span>Bônus máximo liberado</span><b>' + brl(l.bonus_max_brl) + '</b><em>' + (l.bonus_liberado ? 'liberado neste mês' : 'libera de Prata para cima e com ' + int(N(D.cfg.piso_calls_bonus) || 80) + ' calls ou mais') + '</em></div>' +
+      '<div class="c-rem-item"><span>Bônus máximo liberado</span><b>' + brl(l.bonus_max_brl) + '</b><em>' + (l.bonus_liberado ? 'liberado neste mês' : 'libera de Prata para cima e com ' + int(N(cfg.piso_calls_bonus) || 80) + ' calls ou mais') + '</em></div>' +
       (fim ? '' : '<div class="c-rem-item"><span>No ritmo atual termina em</span><b>' + usd0(Math.round(proj)) + '</b><em>' + esc(l.proj_degrau || DG[ip][0]) + '</em></div>') + '</div>';
     var pf = pos(f), pp = fim ? pf : pos(proj), nomes = '<div class="p-barra-nomes">' + DG.map(function (d) { return '<span>' + esc(d[0]) + '</span>'; }).join('') + '</div>', al = pf < 7 ? ' esq' : (pf > 93 ? ' dir' : '');
-    h += '<div class="p-degraus"><div class="p-marca' + al + '" style="left:' + pf.toFixed(1) + '%"><span>' + (fim ? 'Você fechou aqui' : 'Você está aqui') + '</span><i></i></div><div class="p-barra">' + nomes +
+    var aqui = quem ? (fim ? esc(quem) + ' fechou aqui' : esc(quem) + ' está aqui') : (fim ? 'Você fechou aqui' : 'Você está aqui');
+    h += '<div class="p-degraus"><div class="p-marca' + al + '" style="left:' + pf.toFixed(1) + '%"><span>' + aqui + '</span><i></i></div><div class="p-barra">' + nomes +
       (pp > pf ? '<div class="p-barra-cam p-c-proj" style="clip-path:inset(0 ' + (100 - pp).toFixed(1) + '% 0 ' + pf.toFixed(1) + '%)" aria-hidden="true">' + nomes + '</div>' : '') +
       '<div class="p-barra-cam p-c-feito" style="clip-path:inset(0 ' + (100 - pf).toFixed(1) + '% 0 0)" aria-hidden="true">' + nomes + '</div><div class="p-barra-pino" style="left:' + pf.toFixed(1) + '%"></div></div>';
     h += '<div class="p-dgs">' + DG.map(function (d, i) {
       var lim = i === 0 ? 'até ' + compacto(DG[1] ? DG[1][1] : 0, true, true) : compacto(d[1], true, true), topo = i + 1 < n ? DG[i + 1][1] - 1 : null, ganho = (topo || d[1]) * cash * d[2] * cb;
       var st = i > ia ? (fim ? 'faltaram ' : 'faltam ') + Math.ceil((d[1] - f) / tk) + ' vendas' : '';
       return '<div class="p-dgc' + (i === ia ? ' atual' : '') + '"><span>' + lim + '</span><span>taxa ' + pct2(d[2]) + '</span><b>' + (topo ? '<small>até </small>' : '') + brl(Math.round(ganho)).replace(/,\d\d$/, '') + (topo ? '' : '+') + '</b>' + (topo ? '' : '<span>sem teto</span>') + (st ? '<em>' + st + '</em>' : '') + '</div>';
-    }).join('') + '</div></div></div>';
+    }).join('') + '</div></div>';
     return h;
   }
   function periodoCalls() {
@@ -883,7 +892,8 @@
   window.CIC_PESSOAS = {
     telas: function (T) { Object.keys(TELAS_PP).forEach(function (k) { if (!T[k]) T[k] = TELAS_PP[k]; }); },
     tem: function (tela) { return !!TELAS_PP[tela]; },
-    abrir: abrir
+    abrir: abrir,
+    comissaoBloco: comissaoBloco
   };
 
   // rótulo do grupo "Pilar Pessoas" no menu, antes da primeira tela nova (o app.js monta o menu)

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-19h';
+  var BUILD = '2026-12-21a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1079,7 +1079,6 @@
   // Fonte única: função closer_mes(p_mes) no banco (migration 0017). Gestor recebe todas as linhas (mais "Sem closer");
   // closer recebe só a própria. Realizadas = Reunião Realizada Sim; vendas e faturamento = negócios ganhos no mês.
   var filtroSdr = '';      // gestor: '' = time todo; senão opcao_id do SDR
-  var filtroCloser = '';   // gestor: '' = time todo; senão opcao_id do closer (visão como o closer enxerga)
   var N = function (v) { return v == null ? null : +v; };
   function usd0(v) { return v == null || isNaN(v) ? '-' : 'US$ ' + nf0.format(v); }   // dólar sem centavos nas telas dos closers
   function brl(v) { return v == null || isNaN(v) ? '-' : 'R$ ' + nf2.format(v); }
@@ -1247,35 +1246,20 @@
   function telaClosers() {
     painelMsg('Carregando...');
     var per = periodoAtual();
-    Promise.all([carregarClosers(per), carregarDias(per)]).then(function (rr) {
-      var rows = rr[0], diasAll = rr[1];
+    Promise.all([carregarClosers(per), carregarDias(per),
+      sb.from('faixas_comissao').select('degrau,ordem,faturamento_min,comissao_pct,libera_bonus').order('ordem').then(function (r) { return r.error ? [] : (r.data || []); })]).then(function (rr) {
+      var rows = rr[0], diasAll = rr[1], faixas = rr[2];
       var diasDe = function (id) { return diasAll.filter(function (d) { return d.opcao_id === id; }); };
       var closers = rows.filter(function (x) { return x.opcao_id != null; });
       var semDono = rows.filter(function (x) { return x.opcao_id == null; })[0];
-      var seletorCl = '<div class="filtros"><label class="seletor">Closer <select id="f-closer"><option value="">Time todo</option>' + closers.map(function (x) {
-        return '<option value="' + x.opcao_id + '"' + (String(x.opcao_id) === filtroCloser ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select></label></div>';
-      var h = '<div class="painel-cabeca">' + seletorPeriodo() + seletorCl + '</div>';
-      var ligarTudo = function () {
-        ligarPeriodo(telaClosers);
-        var fc = $('f-closer');
-        if (fc) fc.addEventListener('change', function () { filtroCloser = fc.value; telaClosers(); });
-      };
+      // Sem filtro de closer (Japa, 21/12): a tela é só a visão do time; a visão de cada pessoa fica na Visão do colaborador.
+      var h = '<div class="painel-cabeca">' + seletorPeriodo() + '</div>';
+      var ligarTudo = function () { ligarPeriodo(telaClosers); ligarGraficos(); };
       if (!closers.length) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum closer cadastrado.</p>'; ligarTudo(); return; }
       var base = closers[0];
-      var escolhido = closers.filter(function (x) { return String(x.opcao_id) === filtroCloser; })[0];
-      if (escolhido) {   // visão individual: a mesma tela que o closer vê em "Minha tela"
-        var msE = metasDoCloser(escolhido), remE = remHtml(escolhido);
-        h += '<p class="periodo">' + esc(cabecaDias(escolhido)) + '</p>' +
-          '<div class="c-banner"><span>' + icone('info') + '</span><div>Você está vendo a tela de <b>' + esc(escolhido.nome) + '</b>, do jeito que o closer enxerga. A remuneração abaixo só aparece para o closer quando for ligada em cic_config (mostrar_remuneracao_closer).</div></div>' +
-          resumoRitmo(escolhido, msE) + '<div class="c-metas">' + msE.map(function (m) { return metaHtml(m, escolhido); }).join('') + '</div>' + graficosHtml(escolhido, diasDe(escolhido.opcao_id)) +
-          (remE ? '<section class="bloco c-bloco"><header class="h-sec"><h2>Remuneração no mês (só gestor, por enquanto)</h2></header>' + remE + '</section>' : '') + notaMetodo();
-        $('painel').innerHTML = h;
-        ligarTudo();
-        return;
-      }
       var soma = function (k) { return closers.reduce(function (a, x) { return a + (N(x[k]) || 0); }, 0); };
       var tCalls = soma('realizadas'), tVendas = soma('vendas'), tFat = soma('faturamento'), tMetaCalls = soma('meta_calls'), tMetaFat = soma('meta_faturamento');
-      var tProjFat = soma('proj_faturamento');
+      var tProjFat = base.dias_restantes === 0 ? tFat : (base.dias_decorridos ? tFat / base.dias_decorridos * base.dias_uteis : null);
       var verRem = closers.some(function (x) { return x.degrau != null; });
       var metasPor = {};
       closers.forEach(function (x) { metasPor[x.opcao_id] = metasDoCloser(x); });
@@ -1285,7 +1269,7 @@
         '<div class="kpi"><div class="kpi-rotulo">Calls realizadas (time)</div><div class="kpi-valor">' + int(tCalls) + '</div><div class="kpi-sub">' + (tMetaCalls ? 'de ' + int(tMetaCalls) + ' na meta' : 'sem meta cadastrada no período') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Conversão do time</div><div class="kpi-valor">' + pct(div(tVendas, tCalls)) + '</div><div class="kpi-sub">' + int(tVendas) + ' venda' + (tVendas === 1 ? '' : 's') + ' em ' + int(tCalls) + ' calls</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Faturamento (time)</div><div class="kpi-valor">' + usd0(tFat) + '</div><div class="kpi-sub">' + (tMetaFat ? 'de ' + usd0(tMetaFat) + ' na meta' : 'sem meta cadastrada no período') + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Projeção de faturamento</div><div class="kpi-valor">' + usd0(tProjFat) + '</div><div class="kpi-sub">no ritmo atual de cada closer</div></div></div>';
+        '<div class="kpi"><div class="kpi-rotulo">Projeção de faturamento</div><div class="kpi-valor">' + usd0(tProjFat) + '</div><div class="kpi-sub">no ritmo atual do time, por dia útil</div></div></div>';
       h += '<div class="c-graficos">' + graficoRitmo('Faturamento do time, acumulado (US$)', somarDias(diasAll), 'faturamento', tMetaFat, base.dias_uteis, true) +
         graficoRitmo('Calls do time (acumuladas)', somarDias(diasAll), 'calls', tMetaCalls, base.dias_uteis, false) + '</div>' +
         '<div class="c-graficos">' + corridaHtml(closers, 'faturamento', 'meta_faturamento', 'Faturamento por closer', true) + corridaHtml(closers, 'realizadas', 'meta_calls', 'Calls realizadas por closer', false) + '</div>';
@@ -1306,20 +1290,29 @@
       }).join('') +
         '<tr class="vg-total"><th>Total do time</th><td>' + int(tCalls) + ' <small>/ ' + int(tMetaCalls) + '</small></td><td>' + pct(div(tVendas, tCalls)) + '</td><td>' + int(tVendas) + '</td><td>' + usd0(div(tFat, tVendas)) + '</td>' +
         '<td>' + usd0(tFat) + ' <small>/ ' + usd0(tMetaFat) + '</small></td><td>' + int(soma('proj_calls')) + '</td><td>' + usd0(tProjFat) + '</td><td></td>' + (verRem ? '<td></td><td>' + brl(soma('comissao_estimada_brl')) + '</td>' : '') + '</tr>';
-      h += '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead>' + cab + '</thead><tbody>' + corpo + '</tbody></table></div>';
+      INFOS.closersMetodo = '<b>Como os números são contados</b>' +
+        '<p><b>Calls realizadas:</b> reuniões que o closer marcou como "Realizada = Sim" no Pipedrive. Reunião passada sem marcação não entra.</p>' +
+        '<p><b>Vendas e faturamento:</b> negócios ganhos no período, pelo closer do campo Vendedor da Reunião. Toda venda precisa ter closer; venda sem closer ativo aparece no aviso abaixo da tabela.</p>' +
+        '<p><b>Ritmo e projeção:</b> por dia útil (sem fim de semana e feriados cadastrados). Projeção = realizado ÷ dias úteis passados × dias úteis do período. A do time usa o total do time.</p>' +
+        '<p><b>Traço "ideal" nas barras:</b> onde cada closer deveria estar hoje para fechar o período na meta.</p>' +
+        (periodoAtual().cheio ? '' : '<p>Com um período diferente do mês inteiro, a meta de calls e de faturamento é proporcional aos dias úteis do período; conversão e ticket médio mantêm a meta do mês. A remuneração só aparece com o mês inteiro.</p>') +
+        '<p>A remuneração só aparece para o próprio closer quando for ligada em cic_config (mostrar_remuneracao_closer).</p>';
+      h += '<div class="c-tab-topo"><h3 class="c-sub">Detalhe por closer</h3>' + botaoInfo('closersMetodo', 'Como os números são contados') + '</div>' +
+        '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead>' + cab + '</thead><tbody>' + corpo + '</tbody></table></div>';
 
       if (semDono && (N(semDono.vendas) || N(semDono.realizadas))) {
         h += '<div class="c-banner"><span>' + icone('qualidade') + '</span><div><b>' + int(N(semDono.vendas)) + ' venda' + (N(semDono.vendas) === 1 ? '' : 's') + ' (' + usd0(N(semDono.faturamento)) + ') sem closer válido no período.</b> ' +
-          'O campo Vendedor da Reunião está vazio ou com alguém que não é closer ativo, então essas vendas não entram na tela de nenhum closer. Total do período com elas: ' + usd0(tFat + (N(semDono.faturamento) || 0)) + '. Corrigir no Pipedrive.</div></div>';
+          'Toda venda precisa ter closer. O campo Vendedor da Reunião está vazio ou com alguém que não é closer ativo, por isso essas vendas ficam fora do time e o total desta tela fica abaixo do da Início. Total do período com elas: ' + usd0(tFat + (N(semDono.faturamento) || 0)) + '. Corrigir no Pipedrive.</div></div>';
       }
 
       // as telas individuais, uma por closer (é o que cada um vê)
       h += closers.map(function (x) {
-        var ms = metasPor[x.opcao_id], rem = remHtml(x);
-        return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(x.nome) + '</h2><p>Visão individual: o que ' + esc(x.nome.split(' ')[0]) + ' enxerga na tela dele.</p></header>' + resumoRitmo(x, ms) +
-          '<div class="c-metas">' + ms.map(function (m) { return metaHtml(m, x); }).join('') + '</div>' + graficosHtml(x, diasDe(x.opcao_id)) + (rem ? '<h3 class="c-sub">Remuneração</h3>' + rem : '') + '</section>';
+        var ms = metasPor[x.opcao_id];
+        var rem = x.degrau != null && window.CIC_PESSOAS && window.CIC_PESSOAS.comissaoBloco
+          ? '<h3 class="c-sub">Remuneração</h3><div class="pp"><div class="p-rem">' + window.CIC_PESSOAS.comissaoBloco(x, faixas, cfg, x.dias_restantes === 0, x.nome.split(' ')[0]) + '</div></div>' : '';
+        return '<section class="bloco c-bloco"><header class="h-sec"><h2>' + esc(x.nome) + '</h2></header>' + resumoRitmo(x, ms) +
+          '<div class="c-metas c-metas-4">' + ms.map(function (m) { return metaHtml(m, x); }).join('') + '</div>' + graficosHtml(x, diasDe(x.opcao_id)) + rem + '</section>';
       }).join('');
-      h += '<p class="nota">O traço marrom na barra mostra onde cada closer deveria estar hoje para fechar o mês na meta. A remuneração só aparece para o closer quando for ligada em cic_config (mostrar_remuneracao_closer).</p>' + notaMetodo();
       $('painel').innerHTML = h;
       ligarTudo();
     }, painelErro);
@@ -1448,9 +1441,9 @@
       var v = N(x[campo]) || 0, m = N(x[metaCampo]), p = v / m;
       return { nome: x.nome, v: v, p: p, est: p >= esp ? 's-bom' : (p >= esp * 0.8 ? 's-ok' : 's-ruim') };
     }).sort(function (a, b) { return b.p - a.p; });
-    return '<div class="c-corrida"><h4>' + esc(rot) + '</h4><p class="c-corrida-sub">Barra = quanto da meta já foi feito. Traço = onde deveria estar hoje (' + nf0.format(esp * 100) + '% do mês).</p>' +
-      lin.map(function (x) {
-        return '<div class="c-corrida-linha ' + x.est + '"><span class="c-corrida-nome">' + esc(x.nome) + '</span><div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(x.p * 100)) + '%"></div><div class="regua-marco" style="left:' + Math.round(esp * 100) + '%"></div></div><span class="c-corrida-val">' + esc(moeda ? usd0(x.v) : int(x.v)) + ' <small>' + nf0.format(x.p * 100) + '%</small></span></div>';
+    return '<div class="c-corrida"><h4>' + esc(rot) + '</h4>' +
+      lin.map(function (x, i) {
+        return '<div class="c-corrida-linha ' + x.est + '"><span class="c-corrida-nome">' + esc(x.nome) + '</span><div class="regua-trilho"><div class="regua-feito" style="width:' + Math.min(100, Math.round(x.p * 100)) + '%"></div><div class="regua-marco" style="left:' + Math.round(esp * 100) + '%" title="Onde deveria estar hoje: ' + nf0.format(esp * 100) + '% do período"></div>' + (i === 0 ? '<span class="regua-marco-rot" style="left:' + Math.round(esp * 100) + '%">ideal</span>' : '') + '</div><span class="c-corrida-val">' + esc(moeda ? usd0(x.v) : int(x.v)) + ' <small>' + nf0.format(x.p * 100) + '%</small></span></div>';
       }).join('') + '</div>';
   }
 
