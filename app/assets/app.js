@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-22d';
+  var BUILD = '2026-12-22e';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -2022,12 +2022,9 @@
       $('painel').innerHTML = h;
       // Título da página vira a identificação da call (22/12): lead, deal e data saem dos cartões
       // e sobem para o cabeçalho. O contato e o closer ficam na linha de baixo.
-      var deal = c.negocio_id ? 'Deal ' + esc(c.negocio_id) : 'Deal não vinculado';
+      // sem o deal no título (22/12): o botão "Negócio no Pipedrive" logo abaixo já leva ao negócio
       $('tela-titulo').innerHTML = '<span class="ct-tela">Análise de Call</span>' +
         '<span class="ct-sep" aria-hidden="true"></span><span class="ct-lead">' + esc(c.lead || 'Lead sem nome') + '</span>' +
-        '<span class="ct-sep" aria-hidden="true"></span>' +
-        (c.link_negocio ? '<a class="ct-meta ct-deal" href="' + esc(c.link_negocio) + '" target="_blank" rel="noopener" title="Abrir o negócio no Pipedrive">' + deal + '</a>'
-          : '<span class="ct-meta">' + deal + '</span>') +
         '<span class="ct-sep" aria-hidden="true"></span><span class="ct-meta">' + dataBr(c.data_call) + '</span>';
       $('tela-titulo').classList.add('ct-call');
       $('tela-desc').textContent = [c.email, c.telefone, c.closer_nome ? 'call com ' + c.closer_nome : ''].filter(Boolean).join(' · ');
