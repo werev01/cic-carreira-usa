@@ -1066,3 +1066,8 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 /* Funil (22/12): o total do mês é a primeira coluna depois do nome da linha */
 .tabela.grade .total { border-left: 0; border-right: 1px solid var(--grey); background: #fbf9f8; }
 .tabela.grade thead th.total { background: #fbf9f8; }
+
+/* Análise de Call: etiqueta da rubrica usada em cada análise (V05, 22/12) */
+.tag-versao { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--grey); border-radius: 999px;
+  font-size: 11px; font-weight: 600; line-height: 17px; color: var(--texto-2); background: var(--branco); vertical-align: 1px; white-space: nowrap; }
+.tag-versao.grande { margin-left: auto; margin-right: 8px; font-size: 12.5px; line-height: 22px; padding: 0 10px; color: var(--navy); }

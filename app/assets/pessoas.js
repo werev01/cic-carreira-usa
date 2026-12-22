@@ -252,7 +252,11 @@
       // mesma régua de nota (rubrica_nota, migration 0028): V04 segue a régua da V03 e entra junto
       var regua = function (c) { return c.rubrica_nota || c.prompt_versao; };
       var versoes = rr[9].map(regua).filter(Boolean).sort().reverse();
-      d.calls = rr[9].filter(function (c) { return !versoes.length || regua(c) === versoes[0]; });
+      // a régua da rubrica que está rodando (regua_ativa, migration 0034): uma versão em teste
+      // não pode aparecer para o closer antes de ser validada
+      var naAtiva = rr[9].filter(function (c) { return c.regua_ativa; })[0];
+      var alvo = naAtiva ? regua(naAtiva) : versoes[0];
+      d.calls = rr[9].filter(function (c) { return !alvo || regua(c) === alvo; });
       d.ehCloser = {}; d.closers.forEach(function (c) { d.ehCloser[c.id] = c; });
       d.ehSdr = {}; d.sdrs.forEach(function (s) { d.ehSdr[s.id] = s; });
       // dias na etapa dos negócios abertos nas etapas finais
