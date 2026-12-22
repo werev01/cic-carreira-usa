@@ -1071,3 +1071,15 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .tag-versao { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--grey); border-radius: 999px;
   font-size: 11px; font-weight: 600; line-height: 17px; color: var(--texto-2); background: var(--branco); vertical-align: 1px; white-space: nowrap; }
 .tag-versao.grande { margin-left: auto; margin-right: 8px; font-size: 12.5px; line-height: 22px; padding: 0 10px; color: var(--navy); }
+
+/* Análise de Call aberta: o título identifica a call (lead, deal e data) · 22/12 */
+.conteudo-topo h1.ct-call { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 4px; line-height: 1.25; }
+.ct-call .ct-tela { color: var(--texto-2); }
+.ct-call .ct-lead { color: var(--navy); font-weight: 600; }
+.ct-call .ct-meta { font-family: inherit; font-size: 22px; color: var(--texto-2); text-decoration: none; }
+.ct-call a.ct-deal:hover { color: var(--navy); text-decoration: underline; text-underline-offset: 4px; }
+.ct-call .ct-sep { align-self: center; width: 1px; height: 26px; background: var(--grey); }
+@media (max-width: 760px) {
+  .ct-call .ct-meta { font-size: 17px; }
+  .ct-call .ct-sep { height: 18px; }
+}

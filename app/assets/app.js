@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-22b';
+  var BUILD = '2026-12-22c';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -222,6 +222,7 @@
     if (h !== tela) history.replaceState(null, '', '#/' + tela);   // a tela aberta fica no endereço (as telas do Pilar Pessoas conferem o endereço antes de desenhar)
     Array.prototype.forEach.call(document.querySelectorAll('#menu a'), function (a) { a.classList.toggle('ativo', a.dataset.tela === tela); });
     $('tela-titulo').textContent = rotTela(tela);
+    $('tela-titulo').classList.remove('ct-call');
     $('tela-desc').textContent = papel !== 'gestor' && TELAS[tela].descColab != null ? TELAS[tela].descColab : TELAS[tela].desc;
     $('lateral').classList.remove('aberta');
     if (tela !== 'calls') callAberta = null;
@@ -1909,6 +1910,11 @@
     }).catch(painelErro);
   }
 
+  // volta o cabeçalho padrão da tela quando sai da análise aberta
+  function restaurarTituloCalls() {
+    var t = $('tela-titulo'); t.classList.remove('ct-call'); t.textContent = rotTela('calls');
+    $('tela-desc').textContent = TELAS.calls.desc;
+  }
   function telaCallDetalhe(id, imprimir) {
     painelMsg('Carregando a call...');
     sb.rpc('call_detalhe', { p_id: id }).then(function (r) {
@@ -1971,11 +1977,9 @@
             : (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100')) + '</div></div>' +
         kpisV05 +
         '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Lead</div><div class="kpi-valor kpi-txt">' + esc(c.lead || '-') + '</div><div class="kpi-sub">' + esc(c.email || c.telefone || '') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Persona ' + botaoInfo('personas', 'O que é cada persona') + '</div><div class="kpi-valor kpi-txt">' + esc(rot(PERSONA_ROT, c.persona)) + '</div><div class="kpi-sub">' +
           (c.persona_gap ? '<span class="persona-gap">' + esc(c.persona_gap) + '</span>' : '') +
           (c.nivel_consciencia ? 'consciência: ' + esc(String(c.nivel_consciencia).replace(/_/g, ' ')) : '') + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Data da call</div><div class="kpi-valor kpi-txt">' + dataBr(c.data_call) + '</div><div class="kpi-sub">negócio ' + esc(c.negocio_id || '-') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Duração</div><div class="kpi-valor kpi-txt">' +
           (c.duracao_min ? int(c.duracao_min) + ' min' : '-') + '</div><div class="kpi-sub">' +
           (c.duracao_min ? (Number(c.duracao_min) > 60 ? 'acima da referência de 30 a 50 min' : 'referência: 30 a 50 min') : 'a transcrição desta call não traz o tempo') + '</div></div></div>' +
@@ -2017,8 +2021,19 @@
           (sl ? ', <b>' + int(sl) + ' sem confirmação</b> (grifado no texto).' : ', todas confirmadas.') : 'Sem conferência de citação nesta versão.') + '</p>';
 
       $('painel').innerHTML = h;
+      // Título da página vira a identificação da call (22/12): lead, deal e data saem dos cartões
+      // e sobem para o cabeçalho. O contato e o closer ficam na linha de baixo.
+      var deal = c.negocio_id ? 'Deal ' + esc(c.negocio_id) : 'Deal não vinculado';
+      $('tela-titulo').innerHTML = '<span class="ct-tela">Análise de Call</span>' +
+        '<span class="ct-sep" aria-hidden="true"></span><span class="ct-lead">' + esc(c.lead || 'Lead sem nome') + '</span>' +
+        '<span class="ct-sep" aria-hidden="true"></span>' +
+        (c.link_negocio ? '<a class="ct-meta ct-deal" href="' + esc(c.link_negocio) + '" target="_blank" rel="noopener" title="Abrir o negócio no Pipedrive">' + deal + '</a>'
+          : '<span class="ct-meta">' + deal + '</span>') +
+        '<span class="ct-sep" aria-hidden="true"></span><span class="ct-meta">' + dataBr(c.data_call) + '</span>';
+      $('tela-titulo').classList.add('ct-call');
+      $('tela-desc').textContent = [c.email, c.telefone, c.closer_nome ? 'call com ' + c.closer_nome : ''].filter(Boolean).join(' · ');
       var v = $('voltar-calls');
-      if (v) v.addEventListener('click', function () { callAberta = null; telaCalls(); });
+      if (v) v.addEventListener('click', function () { callAberta = null; restaurarTituloCalls(); telaCalls(); });
       var nomePdf = 'Analise de Call - ' + String(c.lead || 'lead').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() + ' - ' + String(c.data_call || '').slice(0, 10);
       var bp = $('call-pdf');
       if (bp) bp.addEventListener('click', function () { imprimirCall(nomePdf); });
