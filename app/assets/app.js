@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-21j';
+  var BUILD = '2026-12-22a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -854,15 +854,14 @@
       });
       var visao = filtro.visao, funil = filtro.funil;
       var linhasVis = LINHAS.filter(function (l) { return !(visao === 'organico' && (l.tipo === 'midia' || l.tipo === 'custo')) && !(l.soGeral && visao !== 'geral'); });
-      // colunas: dias (se a semana estiver aberta) + total da semana; depois o total do mês
-      var cols = [];
+      // colunas: total do mês primeiro (Japa, 22/12); depois dias (se a semana estiver aberta) + total da semana
+      var cols = [{ tipo: 'mes', dias: dias }];
       semanas.forEach(function (s) {
         var chave = filtro.mes + ':' + s.n;
         var fechada = !!semanasFechadas[chave];
         if (!fechada) s.dias.forEach(function (d) { cols.push({ tipo: 'dia', dias: [d], d: d }); });
         cols.push({ tipo: 'semana', dias: s.dias, s: s, chave: chave, fechada: fechada, parcial: s.dias.length < 7 });
       });
-      cols.push({ tipo: 'mes', dias: dias });
       cols.forEach(function (c) { c.b = somar(linhas, c.dias, funil, visao); });
 
       var cab = '<tr><th class="g-rot"><div class="g-rot-topo">' + esc(nomeFunil(funil)) + ' ' + botaoInfo('grade', 'Como ler esta tabela') + '</div><span>' + VISOES[visao] + '</span></th>' + cols.map(function (c) {

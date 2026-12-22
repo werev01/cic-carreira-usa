@@ -1063,3 +1063,6 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .atv-barra { display: block; height: 100%; border-radius: 3px; min-width: 0; }
 .atv-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--navy); }
 .h-item-sub.sdr-orig b { color: var(--navy); font-weight: 600; }
+/* Funil (22/12): o total do mês é a primeira coluna depois do nome da linha */
+.tabela.grade .total { border-left: 0; border-right: 1px solid var(--grey); background: #fbf9f8; }
+.tabela.grade thead th.total { background: #fbf9f8; }
