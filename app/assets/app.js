@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-22c';
+  var BUILD = '2026-12-22d';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -1434,7 +1434,6 @@
   // ou os titulos, a tela acompanha sozinha, sem mexer em codigo.
   var callAberta = null;
   var filtroCallCloser = '';
-  var filtroCallVersao = '';   // vazio = a rubrica mais recente
   var buscaCall = '';          // texto da busca; quando tem algo, o período é ignorado
   var callGrupos = null;       // quais meses e semanas estão abertos na lista
 
@@ -1482,12 +1481,26 @@
     });
     return meses;
   }
+  // Notas de rubricas com pesos diferentes não se somam (régua: rubrica_nota, migration 0028).
+  // A lista é uma só desde 22/12 (pedido do Nirlando), então a média sai separada por régua
+  // quando o grupo mistura: até 21/12 é V03/V04, de 22/12 em diante é V05.
+  function reguaCall(c) { return c.rubrica_nota || c.prompt_versao || '?'; }
+  function nomeReguaCall(rg) { return rg === 'V03' ? 'V03/V04' : rg; }
+  function mediasPorRegua(calls) {
+    var por = {};
+    calls.forEach(function (c) {
+      if (c.nota_final == null) return;
+      var k = reguaCall(c); (por[k] = por[k] || []).push(Number(c.nota_final));
+    });
+    return Object.keys(por).sort().map(function (k) {
+      return { regua: k, nome: nomeReguaCall(k), media: por[k].reduce(function (a, b) { return a + b; }, 0) / por[k].length, n: por[k].length };
+    });
+  }
   function resumoGrupo(calls) {
-    var comNota = calls.filter(function (c) { return c.nota_final != null; });
-    var media = comNota.length
-      ? comNota.reduce(function (a, c) { return a + Number(c.nota_final); }, 0) / comNota.length : null;
+    var ms = mediasPorRegua(calls);
     return int(calls.length) + ' call' + (calls.length > 1 ? 's' : '') +
-      (media == null ? '' : ' · nota média ' + nota1(media));
+      (!ms.length ? '' : ms.length === 1 ? ' · nota média ' + nota1(ms[0].media)
+        : ' · nota média ' + ms.map(function (m) { return esc(m.nome) + ' ' + nota1(m.media); }).join(' · '));
   }
 
   var RESULTADO_ROT = {
@@ -1720,24 +1733,9 @@
       .limit(500).then(function (r) {
       if (r.error) throw r.error;
       var todas = r.data || [];
-      // Notas só se comparam dentro da mesma régua (rubrica_nota, migration 0028). A V04 só
-      // acrescentou o motivo da persona e segue a régua da V03, então as duas aparecem juntas.
-      var regua = function (c) { return c.rubrica_nota || c.prompt_versao; };
-      var versoes = [];
-      todas.forEach(function (c) { if (regua(c) && versoes.indexOf(regua(c)) < 0) versoes.push(regua(c)); });
-      versoes.sort().reverse();
-      // Abre na régua da rubrica que está rodando (regua_ativa, migration 0034), e não na mais
-      // nova que existir: uma versão em teste não pode tomar a tela antes de ser validada.
-      var naAtiva = todas.filter(function (c) { return c.regua_ativa; })[0];
-      var versaoVer = filtroCallVersao || (naAtiva ? regua(naAtiva) : '') || versoes[0] || '';
-      // nome de cada régua pelas versões que ela junta (a régua V03 tem análises V03 e V04)
-      var nomeRegua = function (rg) {
-        var vs = [];
-        todas.forEach(function (c) { if (regua(c) === rg && c.prompt_versao && vs.indexOf(c.prompt_versao) < 0) vs.push(c.prompt_versao); });
-        return vs.length ? vs.sort().join(' e ') : rg;
-      };
-      // a busca procura em todas as versões: quem busca um lead quer achar a call, seja qual for a rubrica
-      var daVersao = termo ? todas : todas.filter(function (c) { return !versaoVer || regua(c) === versaoVer; });
+      // Lista única, sem filtro de rubrica (pedido do Nirlando, 22/12). A versão de cada
+      // análise aparece só dentro dela, ao lado do Salvar em PDF.
+      var daVersao = todas;
 
       var closers = [];
       daVersao.forEach(function (c) { if (c.closer_nome && closers.indexOf(c.closer_nome) < 0) closers.push(c.closer_nome); });
@@ -1746,10 +1744,7 @@
 
       var seletorCl = '<div class="filtros"><label class="seletor">Closer <select id="f-call-closer"><option value="">Time todo</option>' +
         closers.map(function (n) { return '<option value="' + esc(n) + '"' + (n === filtroCallCloser ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
-        '</select></label>' +
-        (versoes.length > 1 && !termo ? '<label class="seletor">Rubrica <select id="f-call-versao">' + versoes.map(function (v) {
-          return '<option value="' + esc(v) + '"' + (v === versaoVer ? ' selected' : '') + '>' + esc(nomeRegua(v)) + '</option>'; }).join('') + '</select></label>' : '') +
-        '</div>';
+        '</select></label></div>';
       var campoBusca = '<div class="busca-cal"><input type="search" id="f-call-busca" class="campo-busca" ' +
         'placeholder="Buscar por lead, e-mail, closer ou palavra do resumo" value="' + esc(termo) + '">' +
         (termo ? '<button type="button" class="btn-pil" id="limpar-busca">Limpar busca</button>' : '') + '</div>';
@@ -1759,8 +1754,6 @@
         ligarPeriodo(telaCalls);
         var f = $('f-call-closer');
         if (f) f.addEventListener('change', function () { filtroCallCloser = f.value; telaCalls(); });
-        var fv = $('f-call-versao');
-        if (fv) fv.addEventListener('change', function () { filtroCallVersao = fv.value; telaCalls(); });
 
         var fb = $('f-call-busca');
         if (fb) {
@@ -1781,12 +1774,8 @@
         ligarTudo(); return;
       }
 
-      // na busca podem vir rubricas diferentes, e nota de uma régua não se soma com a de outra
-      var reguasLista = [];
-      linhas.forEach(function (c) { if (regua(c) && reguasLista.indexOf(regua(c)) < 0) reguasLista.push(regua(c)); });
-      var misturada = reguasLista.length > 1;
-      var comNota = linhas.filter(function (c) { return c.nota_final != null; });
-      var media = (!misturada && comNota.length) ? comNota.reduce(function (a, c) { return a + Number(c.nota_final); }, 0) / comNota.length : null;
+      // período que cruza 22/12 tem duas réguas: as médias saem lado a lado, nunca somadas
+      var medias = mediasPorRegua(linhas);
       var semPasso = linhas.filter(function (c) { return c.resultado === 'sem_proximo_passo'; }).length;
 
       h += '<p class="periodo">' + (termo
@@ -1794,8 +1783,12 @@
         : esc(rotuloPeriodo(per))) + '</p>';
       h += '<div class="kpis">' +
         '<div class="kpi"><div class="kpi-rotulo">Calls analisadas</div><div class="kpi-valor">' + int(linhas.length) + '</div><div class="kpi-sub">' + (filtroCallCloser ? esc(filtroCallCloser) : 'time todo') + '</div></div>' +
-        '<div class="kpi"><div class="kpi-rotulo">Nota média</div><div class="kpi-valor">' + nota1(media) + '</div><div class="kpi-sub">' +
-          (misturada ? 'rubricas diferentes nos resultados: as notas não se somam' : 'de 0 a 10, pela rubrica ' + esc(nomeRegua(reguasLista[0] || versaoVer))) + '</div></div>' +
+        (medias.length > 1
+          ? '<div class="kpi"><div class="kpi-rotulo">Nota média</div><div class="kpi-valor kpi-medias">' +
+              medias.map(function (m) { return '<span>' + nota1(m.media) + ' <small>' + esc(m.nome) + '</small></span>'; }).join('') +
+              '</div><div class="kpi-sub">rubricas com pesos diferentes: médias separadas</div></div>'
+          : '<div class="kpi"><div class="kpi-rotulo">Nota média</div><div class="kpi-valor">' + nota1(medias.length ? medias[0].media : null) + '</div><div class="kpi-sub">de 0 a 10' +
+              (medias.length ? ', pela rubrica ' + esc(medias[0].nome) : '') + '</div></div>') +
         '<div class="kpi"><div class="kpi-rotulo">Sem próximo passo</div><div class="kpi-valor">' + int(semPasso) + '</div><div class="kpi-sub">de ' + int(linhas.length) + ' calls no período</div></div></div>';
 
       h += '<div class="c-banner"><span>' + icone('info') + '</span><div>A nota mede <b>como a call foi conduzida</b>, não o resultado: uma call que fechou pode ter nota baixa, e uma que não fechou pode ter sido bem conduzida. Por isso a coluna Resultado anda sempre ao lado da nota.</div></div>';
@@ -1806,8 +1799,7 @@
       var linhaCall = function (c, extra) {
         return '<tr class="call-linha' + (extra ? ' de-grupo' : '') + '" data-id="' + c.id + '"' + (extra || '') + '>' +
           '<td class="data-cel">' + dataBr(c.data_call) + '</td>' +
-          '<td class="quebra"><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b>' +
-            (c.prompt_versao ? ' <span class="tag-versao" title="Rubrica usada nesta análise">' + esc(c.prompt_versao) + '</span>' : '') + '</td>' +
+          '<td class="quebra"><b>' + esc(c.lead || ('negócio ' + c.negocio_id)) + '</b></td>' +
           '<td>' + esc(c.closer_nome || '-') + '</td>' +
           '<td class="n">' + (c.nota_final == null
             ? '<span class="c-badge nota sem-nota" title="A rubrica manda não dar nota nesta conversa">-</span>'
@@ -1957,7 +1949,13 @@
       var v05 = c.nota_conducao != null || c.perguntas_closer != null;
       var CRIT = { dialogo: 'diálogo', linguagem: 'linguagem', aprofundamento: 'aprofundamento', controle: 'controle' };
       var crits = Array.isArray(c.conducao) ? c.conducao : [];
-      var kpisV05 = !v05 ? '' :
+      // Análise de rubrica anterior (V03/V04): os mesmos cartões aparecem, avisando que a
+      // rubrica da época não media isso (pedido do Japa, 22/12). Nada é inventado ou recalculado.
+      var naoMedia = function (rotulo) {
+        return '<div class="kpi kpi-nao-medido"><div class="kpi-rotulo">' + rotulo + '</div><div class="kpi-valor kpi-txt">não avaliado</div>' +
+          '<div class="kpi-sub">a rubrica ' + esc(c.prompt_versao || 'desta análise') + ' ainda não media isso</div></div>';
+      };
+      var kpisV05 = !v05 ? naoMedia('Condução da call') + naoMedia('Perguntas do closer') + naoMedia('Fala na call') :
         '<div class="kpi"><div class="kpi-rotulo">Condução da call</div><div class="kpi-valor' + (c.nota_conducao == null ? ' kpi-txt' : '') + '">' +
           (c.nota_conducao == null ? '-' : nota1(c.nota_conducao)) + '</div><div class="kpi-sub">' +
           (crits.length ? crits.map(function (x) { return esc(CRIT[x.criterio] || x.criterio || '?') + ' ' + (x.nota == null ? '-' : esc(String(x.nota))); }).join(' · ')
@@ -1974,7 +1972,8 @@
         '<div class="kpi"><div class="kpi-rotulo">' + (v05 ? 'Nota técnica' : 'Nota') + '</div><div class="kpi-valor' + (c.nota_final == null ? ' kpi-txt' : '') + '">' +
           (c.nota_final == null ? 'não avaliada' : nota1(c.nota_final)) + '</div><div class="kpi-sub">' +
           (c.nota_final == null ? 'a rubrica manda não dar nota nesta conversa'
-            : (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100')) + '</div></div>' +
+            : (Number(c.pesos_avaliados) < 100 ? 'base ' + int(c.pesos_avaliados) + ', uma etapa não pôde ser avaliada' : 'base 100') +
+              (v05 ? '' : ' · rubrica ' + esc(c.prompt_versao || '') + ', inclui a condução')) + '</div></div>' +
         kpisV05 +
         '<div class="kpi"><div class="kpi-rotulo">Resultado</div><div class="kpi-valor kpi-txt">' + esc(rot(RESULTADO_ROT, c.resultado)) + '</div><div class="kpi-sub">' + esc(c.closer_nome || 'closer não identificado') + '</div></div>' +
         '<div class="kpi"><div class="kpi-rotulo">Persona ' + botaoInfo('personas', 'O que é cada persona') + '</div><div class="kpi-valor kpi-txt">' + esc(rot(PERSONA_ROT, c.persona)) + '</div><div class="kpi-sub">' +
