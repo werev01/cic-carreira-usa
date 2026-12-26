@@ -7,12 +7,13 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-22e';
+  var BUILD = '2026-12-26a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
     inicio:    { rotulo: 'Início',             desc: 'Meta do mês e ritmo por dia útil, investimento e retorno, funil, evolução e comparativo.', ic: 'inicio' },
     funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial, e todos os funis lado a lado.', ic: 'funil' },
+    mkt:       { rotulo: 'Marketing',          desc: 'Equação da receita, custos, qualidade de funis e campanhas, ranking e ciclo, pelos leads que entraram no período.', ic: 'funil' },
     // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
     closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
     sdrs:      { rotulo: 'SDRs',               desc: 'Funil de cada SDR (leads, ligações, conversas e agendamentos), atividades no Pipedrive e reativação de base.', ic: 'closers' },
@@ -230,6 +231,7 @@
     else if (tela === 'funil') telaFunil();
     else if (tela === 'closers') telaClosers();
     else if (tela === 'sdrs') telaSdrs();
+    else if (tela === 'mkt') telaMkt();
     else if (tela === 'calls') telaCalls();
     else if (window.CIC_PESSOAS && window.CIC_PESSOAS.tem(tela)) window.CIC_PESSOAS.abrir(tela, { sb: sb, painel: $('painel'), titulo: $('tela-titulo'), papel: papel, eu: eu });
     else telaQualidade();
@@ -2259,6 +2261,269 @@
     return h + '<div class="tabela-rolagem"><table class="tabela matriz c-tabela"><thead><tr><th>Quem agendou</th><th>Agendamentos</th><th>Realizadas<span>% sobre agendamentos</span></th><th>Vendas</th><th>Faturamento</th></tr></thead><tbody>' +
       lista.map(function (g) { return linha(esc(g.nome) + (ROT[g.papel] ? ' <small>' + ROT[g.papel] + '</small>' : ''), g, g.papel === 'ia' ? 'c-ia' : ''); }).join('') +
       linha('Total', t, 'vg-total') + '</tbody></table></div></section>';
+  }
+
+  // ---------- Marketing (Japa, 26/12, doc 48) ----------
+  // Base em coorte: os leads que entraram no período e o que aconteceu com eles depois (mkt_coorte, migration 0036).
+  // Equação da receita (vídeo G4, 4min40): faturamento = leads × % MQL × % oportunidade × % venda × ticket médio.
+  // Oportunidade = call realizada (o lead que o pré-vendas passou e o closer atendeu). 2º nível: % agendamento × show-up.
+  // COC (custo da operação comercial) fica pendente até os custos do comercial serem cadastrados.
+  function selectsMkt() {
+    var h = '<div class="filtros"><label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
+      funisAZ().map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
+    h += seletorEventos(false);
+    h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
+      return '<option value="' + k + '"' + (filtro.visao === k ? ' selected' : '') + '>' + VISOES[k] + '</option>'; }).join('') + '</select></label>';
+    return h + '</div>';
+  }
+  // Período anterior com o mesmo número de dias corridos já vividos. Mês: mesmo trecho do mês anterior (1 a 26/12 contra 1 a 26/11).
+  function periodoAnterior(p) {
+    var hoje = hojeLocal(), fim = p.fim < hoje ? p.fim : hoje, n = Math.round((dataDe(fim) - dataDe(p.ini)) / 864e5);
+    if (p.ini.slice(8) === '01' && (p.cheio || p.fim >= hoje)) {
+      var ini = somaDia(p.ini, -1).slice(0, 7) + '-01', f = somaDia(ini, n), lim = somaDia(p.ini, -1);
+      return { ini: ini, fim: f < lim ? f : lim };
+    }
+    return { ini: somaDia(p.ini, -(n + 1)), fim: somaDia(p.ini, -1) };
+  }
+  function filtraLeads(rows) {
+    return rows.filter(function (r) {
+      if (filtro.funil !== 'todos' && r.funil_id !== filtro.funil) return false;
+      if (filtro.funil === 'todos' && eventosTotal === 'sem' && r.funil_id === FUNIL_EVENTOS) return false;
+      if (filtro.visao === 'trafego' && r.tipo !== 'trafego') return false;
+      if (filtro.visao === 'organico' && r.tipo === 'trafego') return false;
+      return true;
+    });
+  }
+  function filtraVerba(rows) {
+    if (filtro.visao === 'organico') return [];
+    return rows.filter(function (v) {
+      if (filtro.funil !== 'todos') return v.funil_id === filtro.funil;
+      return !(eventosTotal === 'sem' && v.funil_id === FUNIL_EVENTOS);
+    });
+  }
+  function mediana(arr) {
+    var a = arr.filter(function (x) { return x != null && !isNaN(x); }).map(Number).sort(function (x, y) { return x - y; });
+    if (!a.length) return null; var m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  }
+  function aggMkt(rows, verba) {
+    var t = { L: rows.length, M: 0, A: 0, R: 0, V: 0, F: 0, C: 0, P: 0, AB: 0, Vp: 0, Fp: 0, verba: verba || 0 };
+    rows.forEach(function (r) {
+      if (r.mql) t.M++; if (r.agendado) t.A++; if (r.realizado) t.R++;
+      if (r.venda) { t.V++; t.F += N(r.valor) || 0; t.C += N(r.cash) || 0; if (r.tipo === 'trafego') { t.Vp++; t.Fp += N(r.valor) || 0; } }
+      if (r.perdido) t.P++; if (r.aberto) t.AB++;
+    });
+    t.m = div(t.M, t.L); t.o = div(t.R, t.M); t.v = div(t.R ? t.V : null, t.R); t.t = div(t.F, t.V);
+    t.ag = div(t.A, t.M); t.su = div(t.R, t.A);
+    return t;
+  }
+  function somaVerba(rows) { return rows.reduce(function (a, v) { return a + (N(v.verba) || 0); }, 0); }
+  function dias1(v) { return v == null ? '-' : nf1.format(v) + ' d'; }
+  function horas1(v) { return v == null ? '-' : v < 48 ? nf0.format(v) + ' h' : nf1.format(v / 24) + ' d'; }
+  function varMkt(a, b, fmt, pp) {
+    if (a == null || b == null) return '';
+    var d = a - b; if (Math.abs(d) < 1e-9) return '<span class="mk-var">= período anterior</span>';
+    var rel = b ? d / Math.abs(b) : null, forte = rel == null || Math.abs(rel) >= 0.1;
+    return '<span class="mk-var ' + (forte ? (d > 0 ? 'bom' : 'ruim') : '') + '">' + (d > 0 ? '▲ ' : '▼ ') + (pp ? nf1.format(Math.abs(d) * 100) + ' p.p.' : fmt(Math.abs(d))) + '</span>';
+  }
+  var MK_INFOS_OK = false;
+  function infosMkt() {
+    if (MK_INFOS_OK) return; MK_INFOS_OK = true;
+    INFOS.mktBase = '<b>Base em coorte</b><p>Esta tela pega os leads que <b>entraram no período</b> e mostra o que aconteceu com eles depois, até hoje. É a leitura certa para julgar funil e campanha: o lead da campanha X virou venda?</p><p>Lead recente ainda está amadurecendo: a tela mostra quantos estão em aberto. Os números do período atual crescem nos próximos dias.</p><p>Por isso os números são diferentes da Início e do Funil, que contam cada evento no dia em que aconteceu.</p><p>Importados do Clint não entram. Verba é a da Meta no período.</p>';
+    INFOS.mktEq = '<b>Equação da receita</b><p>Faturamento = leads × % MQL × % oportunidade × % venda × ticket médio. As métricas de controle são os fatores; o faturamento é o resultado.</p><p><b>% MQL</b> = MQL ÷ leads. <b>% oportunidade</b> = calls realizadas ÷ MQL (oportunidade é o lead que chegou ao closer). <b>% venda</b> = vendas ÷ calls realizadas. <b>Ticket</b> = faturamento ÷ vendas.</p><p><b>2º nível:</b> a % oportunidade se abre em % agendamento (agendados ÷ MQL) × show-up (realizadas ÷ agendados).</p><p>A seta compara com o período anterior do mesmo tamanho, na mesma base. Verde ou vermelho quando a diferença passa de 10%.</p>';
+    INFOS.mktUnidade = '<b>Poder da unidade</b><p>Quanto o faturamento do período mudaria com uma melhora pequena em cada fator, com os outros parados. Mostra qual alavanca rende mais agora.</p><p>Sem venda no recorte, o ticket usado é o do total do período.</p>';
+    INFOS.mktCustos = '<b>Custos e retorno</b><p><b>CPL</b> = verba ÷ leads; <b>custo por MQL</b> = verba ÷ MQL; <b>custo por oportunidade</b> = verba ÷ calls realizadas. Na visão Geral, a verba é dividida pelo total (pago e orgânico), como no resto do CIC.</p><p><b>CAC Ads</b> = verba ÷ vendas de origem paga; <b>CAC geral</b> = verba ÷ todas as vendas. <b>ROAS Ads</b> = faturamento pago ÷ verba; <b>ROAS geral</b> = todo o faturamento ÷ verba.</p><p>Na coorte, a verba é a do período e as vendas são as dos leads do período, mesmo que fechem depois.</p><p><b>COC</b> (custo da operação comercial): pendente, entra quando os custos do comercial forem cadastrados.</p>';
+    INFOS.mktQual = '<b>Qualidade da campanha</b><p>O selo compara o <b>custo por oportunidade</b> de cada linha com o do total: verde até 80% da média, vermelho a partir de 125% ou com verba e nenhuma call realizada. É o número que junta volume e qualidade: lead barato que não chega ao closer fica vermelho.</p><p>Sem verba (orgânico), o selo compara a % de oportunidade com a do total.</p><p>Campanha: a de cada lead pago (utm_campaign). A verba vem da Meta pelo nome da campanha.</p>';
+    INFOS.mktCiclo = '<b>Ciclo e velocidade</b><p>Mediana em dias corridos desde a entrada do lead: até a call realizada, até a venda e até a perda.</p><p><b>1º contato humano</b>: mediana de horas até a primeira ligação do JustCall para o telefone do lead ou a primeira atividade concluída no negócio (ligação, WhatsApp, Ligação WhatsApp, Social Selling, SMS). A mensagem da IA SDR não conta, e WhatsApp fechado pela limpeza automática também não. A coluna "com contato" mostra quantos leads tiveram contato humano.</p>';
+    INFOS.mktTend = '<b>Tendência</b><p>Alerta quando a mesma métrica piora três dias seguidos (o quarto dia vem pior que o terceiro, que veio pior que o segundo, e assim por diante). Olha CPL, custo por MQL e % MQL, dia a dia e pela base por evento, sem contar hoje. Dia com menos de 10 leads fica de fora, porque feriado e domingo distorcem a taxa. É o sinal para agir antes de a semana fechar.</p>';
+  }
+  function telaMkt() {
+    painelMsg('Carregando...');
+    infosMkt();
+    var per = periodoAtual(), ant = periodoAnterior(per), hoje = hojeLocal();
+    var rpc = function (nome, a, b) { return sb.rpc(nome, { p_ini: a, p_fim: b }).then(function (r) { if (r.error) throw r.error; return r.data || []; }); };
+    var fimDia = per.fim < hoje ? per.fim : somaDia(hoje, -1);
+    Promise.all([rpc('mkt_coorte', per.ini, per.fim), rpc('mkt_verba', per.ini, per.fim), rpc('mkt_coorte', ant.ini, ant.fim), rpc('mkt_verba', ant.ini, ant.fim),
+      fimDia >= per.ini ? sb.from('vw_kpi_dia').select('dia,funil_id,tipo,verba,optin,mql').gte('dia', per.ini).lte('dia', fimDia).limit(20000).then(function (r) { if (r.error) throw r.error; return r.data || []; }) : Promise.resolve([])
+    ]).then(function (res) {
+      var leads = filtraLeads(res[0]), verbaRows = filtraVerba(res[1]), leadsA = filtraLeads(res[2]), verbaA = filtraVerba(res[3]);
+      var t = aggMkt(leads, somaVerba(verbaRows)), ta = aggMkt(leadsA, somaVerba(verbaA));
+      var tTotal = aggMkt(res[0], 0);
+      var h = '<div class="painel-cabeca">' + seletorPeriodo() + selectsMkt() + '</div>';
+      h += '<p class="periodo">Leads que entraram de ' + esc(dmy(per.ini)) + ' a ' + esc(dmy(per.fim < hoje ? per.fim : hoje)) + ' · ' + esc(nomeFunil(filtro.funil)) + ' · ' + VISOES[filtro.visao] +
+        ' ' + botaoInfo('mktBase', 'Como esta tela conta') + '</p>';
+      if (!t.L) { $('painel').innerHTML = h + '<p class="painel-msg">Nenhum lead neste recorte.</p>'; ligarPeriodo(telaMkt); ligarSelects(telaMkt); return; }
+      h += '<p class="nota mk-matura">As setas comparam com os leads de ' + esc(dmy(ant.ini)) + ' a ' + esc(dmy(ant.fim)) + ' (' + int(ta.L) + ' leads)' + (ta.L < t.L * 0.4 ? ', base pequena: leia a comparação com cuidado.' : '.') + '</p>';
+      if (t.AB) h += '<p class="nota mk-matura">' + int(t.AB) + ' dos ' + int(t.L) + ' leads (' + pct(t.AB / t.L) + ') ainda estão em aberto: o resultado deste período ainda vai crescer.</p>';
+      h += blocoEquacao(t, ta, tTotal);
+      h += blocoCustosMkt(t, ta);
+      h += blocoQualidadeMkt(leads, res[1], verbaRows, t);
+      h += blocoRankingMkt(leads);
+      h += blocoCicloMkt(leads);
+      h += blocoTendenciaMkt(res[4], per.ini, fimDia);
+      $('painel').innerHTML = h;
+      ligarPeriodo(telaMkt); ligarSelects(telaMkt);
+    }, painelErro);
+  }
+  function blocoEquacao(t, ta, tTotal) {
+    var fat = function (v) { return usd0(v); };
+    var cel = function (rot, val, sub, v) { return '<div class="mk-fator"><span class="mk-rot">' + rot + '</span><span class="mk-val">' + val + '</span><span class="mk-sub">' + (sub || '') + '</span>' + (v || '') + '</div>'; };
+    var op = function (s) { return '<span class="mk-op">' + s + '</span>'; };
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Equação da receita</h2> ' + botaoInfo('mktEq', 'Como ler a equação') + '</header>';
+    h += '<div class="mk-eq">' +
+      cel('Leads', int(t.L), 'entraram no período', varMkt(t.L, ta.L, int)) + op('×') +
+      cel('% MQL', pct(t.m), int(t.M) + ' MQL', varMkt(t.m, ta.m, null, true)) + op('×') +
+      cel('% Oportunidade', pct(t.o), int(t.R) + ' calls realizadas', varMkt(t.o, ta.o, null, true)) + op('×') +
+      cel('% Venda', pct(t.v), int(t.V) + ' vendas', varMkt(t.v, ta.v, null, true)) + op('×') +
+      cel('Ticket médio', usd0(t.t), 'por venda', varMkt(t.t, ta.t, usd0)) + op('=') +
+      '<div class="mk-fator mk-res"><span class="mk-rot">Faturamento</span><span class="mk-val">' + usd0(t.F) + '</span><span class="mk-sub">cash ' + usd0(t.C) + '</span>' + varMkt(t.F, ta.F, usd0) + '</div>' +
+      '</div>';
+    h += '<div class="mk-eq2"><span class="mk-eq2-rot">Abrindo a % oportunidade:</span> ' +
+      '<b>' + pct(t.ag) + '</b> de agendamento <small>(' + int(t.A) + ' agendados ÷ ' + int(t.M) + ' MQL)</small> ' + varMkt(t.ag, ta.ag, null, true) +
+      ' <span class="mk-op">×</span> <b>' + pct(t.su) + '</b> de show-up <small>(' + int(t.R) + ' realizadas ÷ ' + int(t.A) + ' agendados)</small> ' + varMkt(t.su, ta.su, null, true) +
+      ' <span class="mk-op">=</span> <b>' + pct(t.o) + '</b></div>';
+    // poder da unidade
+    var tk = t.t != null ? t.t : tTotal.t, m = t.m || 0, o = t.o || 0, v = t.v || 0, base = t.L * m * o * v * (tk || 0);
+    var efeitos = [
+      ['+1 ponto na % MQL', t.L * Math.min(1, m + 0.01) * o * v * (tk || 0) - base],
+      ['+1 ponto na % oportunidade', t.L * m * Math.min(1, o + 0.01) * v * (tk || 0) - base],
+      ['+1 ponto na % venda', t.L * m * o * Math.min(1, v + 0.01) * (tk || 0) - base],
+      ['+US$ 100 no ticket', t.L * m * o * v * 100],
+      ['+10% de leads', base * 0.1]
+    ].sort(function (a, b) { return b[1] - a[1]; });
+    var max = efeitos[0][1] || 1;
+    h += '<div class="mk-unidade"><div class="mk-un-cab"><b>Poder da unidade</b> ' + botaoInfo('mktUnidade', 'O que é o poder da unidade') + '<span>quanto o faturamento do período muda com uma melhora pequena' + (t.t == null && tk ? ' (ticket de referência: ' + usd0(tk) + ')' : '') + '</span></div>' +
+      efeitos.map(function (e, i) {
+        return '<div class="mk-barra-l' + (i === 0 ? ' top' : '') + '"><span class="mk-bn">' + esc(e[0]) + '</span><span class="mk-bt"><span class="mk-bb" style="width:' + Math.max(0, e[1] / max * 100).toFixed(1) + '%"></span></span><span class="mk-bv">' + (e[1] > 0 ? '+' : '') + usd0(e[1]) + '</span></div>';
+      }).join('') + '</div>';
+    return h + '</section>';
+  }
+  function blocoCustosMkt(t, ta) {
+    var semVerba = filtro.visao === 'organico' || !t.verba;
+    var k = function (rot, val, sub, v) { return '<div class="kpi"><div class="kpi-rotulo">' + esc(rot) + '</div><div class="kpi-valor">' + val + '</div><div class="kpi-sub">' + (sub || '') + (v ? ' ' + v : '') + '</div></div>'; };
+    var inv = function (a, b, fmt) { var s = varMkt(a, b, fmt); return s.replace('mk-var bom', 'mk-var X').replace('mk-var ruim', 'mk-var bom').replace('mk-var X', 'mk-var ruim'); };   // custo: subir é ruim
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Custos e retorno</h2> ' + botaoInfo('mktCustos', 'Como os custos são calculados') + '</header>';
+    if (semVerba) h += '<p class="painel-msg" style="margin-top:0">' + (filtro.visao === 'organico' ? 'Na visão Orgânico não há verba.' : 'Sem verba de anúncio neste recorte.') + '</p>';
+    var c = function (x) { return { cpl: div(x.verba, x.L), cmql: div(x.verba, x.M), cop: div(x.verba, x.R), cacA: div(x.verba, x.Vp), cacG: div(x.verba, x.V), roasA: div(x.Fp, x.verba), roasG: div(x.F, x.verba) }; };
+    var a = c(t), b = c(ta), x2 = function (v) { return v == null ? '-' : nf2.format(v) + 'x'; };
+    h += '<div class="kpis mk-custos">';
+    if (!semVerba) {
+      h += k('Verba', usd0(t.verba), '', inv(t.verba, ta.verba, usd0)) + k('CPL', usd(a.cpl), '', inv(a.cpl, b.cpl, usd)) + k('Custo por MQL', usd(a.cmql), '', inv(a.cmql, b.cmql, usd)) +
+        k('Custo por oportunidade', usd(a.cop), 'por call realizada', inv(a.cop, b.cop, usd)) +
+        k('CAC Ads', usd0(a.cacA), int(t.Vp) + ' vendas pagas', inv(a.cacA, b.cacA, usd0)) +
+        (filtro.visao === 'geral' ? k('CAC geral', usd0(a.cacG), int(t.V) + ' vendas', inv(a.cacG, b.cacG, usd0)) : '') +
+        k('ROAS Ads', x2(a.roasA), '', varMkt(a.roasA, b.roasA, x2)) + (filtro.visao === 'geral' ? k('ROAS geral', x2(a.roasG), '', varMkt(a.roasG, b.roasG, x2)) : '');
+    }
+    h += '<div class="kpi mk-pend"><div class="kpi-rotulo">COC · custo da operação comercial</div><div class="kpi-valor">Pendente</div><div class="kpi-sub">entra quando os custos do comercial forem cadastrados</div></div>';
+    return h + '</div></section>';
+  }
+  function seloMkt(cop, copMedio, o, oMedio, verba, R) {
+    var cls, txt;
+    if (verba > 0) {
+      if (!R) { cls = 'ruim'; txt = 'verba sem oportunidade'; }
+      else if (copMedio && cop <= copMedio * 0.8) { cls = 'bom'; txt = 'abaixo da média'; }
+      else if (copMedio && cop >= copMedio * 1.25) { cls = 'ruim'; txt = 'acima da média'; }
+      else { cls = 'ok'; txt = 'na média'; }
+    } else {
+      if (o == null || oMedio == null) return '<span class="mk-selo">-</span>';
+      if (o >= oMedio * 1.25) { cls = 'bom'; txt = 'conversão acima'; } else if (o <= oMedio * 0.8) { cls = 'ruim'; txt = 'conversão abaixo'; } else { cls = 'ok'; txt = 'na média'; }
+    }
+    return '<span class="mk-selo ' + cls + '"><i></i>' + txt + '</span>';
+  }
+  function linhaQual(nome, x, copMedio, oMedio, cls) {
+    var cop = div(x.verba, x.R);
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + nome + '</th><td>' + seloMkt(cop, copMedio, x.o, oMedio, x.verba, x.R) + '</td><td>' + (x.verba ? usd0(x.verba) : '-') + '</td><td>' + int(x.L) + '</td><td>' + (x.verba ? usd(div(x.verba, x.L)) : '-') + '</td>' +
+      '<td>' + int(x.M) + '<span class="vg-tx">' + pct(x.m) + '</span></td><td>' + (x.verba ? usd(div(x.verba, x.M)) : '-') + '</td>' +
+      '<td>' + int(x.R) + '<span class="vg-tx">' + pct(x.o) + '</span></td><td>' + (x.verba ? usd(cop) : '-') + '</td>' +
+      '<td>' + int(x.V) + '<span class="vg-tx">' + pct(x.v) + '</span></td><td>' + (x.verba ? usd0(div(x.verba, x.V)) : '-') + '</td><td>' + usd0(x.F) + '</td><td>' + (x.verba ? (div(x.F, x.verba) == null ? '-' : nf2.format(x.F / x.verba) + 'x') : '-') + '</td></tr>';
+  }
+  function cabQual(primeira) {
+    return '<thead><tr><th>' + primeira + '</th><th>Selo</th><th>Verba</th><th>Leads</th><th>CPL</th><th>MQL<span>% dos leads</span></th><th>Custo por MQL</th><th>Oportunidades<span>% dos MQL</span></th><th>Custo por oportunidade</th><th>Vendas<span>% das oport.</span></th><th>CAC</th><th>Faturamento</th><th>ROAS</th></tr></thead>';
+  }
+  function blocoQualidadeMkt(leads, verbaTodas, verbaRows, t) {
+    var copMedio = div(t.verba, t.R), oMedio = t.o;
+    // por funil
+    var fs = {}; leads.forEach(function (r) { (fs[r.funil_id] = fs[r.funil_id] || []).push(r); });
+    var vf = {}; verbaRows.forEach(function (v) { vf[v.funil_id] = (vf[v.funil_id] || 0) + (N(v.verba) || 0); });
+    Object.keys(vf).forEach(function (k) { if (!fs[k]) fs[k] = []; });
+    var linhas = Object.keys(fs).map(function (k) { var x = aggMkt(fs[k], vf[k] || 0); x.k = k; return x; })
+      .sort(function (a, b) { return (b.verba - a.verba) || (b.F - a.F) || (b.L - a.L); });
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Qualidade por funil</h2> ' + botaoInfo('mktQual', 'Como ler o selo de qualidade') + '</header>' +
+      '<div class="tabela-rolagem"><table class="tabela matriz c-tabela mk-qual">' + cabQual('Funil') + '<tbody>' +
+      linhas.map(function (x) { return linhaQual(esc(x.k === 'sem-funil' ? 'Sem funil (campanha sem ligação)' : nomeFunil(x.k)), x, copMedio, oMedio); }).join('') +
+      (linhas.length > 1 ? linhaQual('Total', t, copMedio, oMedio, 'vg-total') : '') + '</tbody></table></div></section>';
+    // por campanha (só leads pagos)
+    if (filtro.visao !== 'organico') {
+      var cs = {}, nomeC = {}, funC = {};
+      leads.filter(function (r) { return r.tipo === 'trafego' && r.campanha; }).forEach(function (r) { (cs[r.campanha] = cs[r.campanha] || []).push(r); });
+      var vc = {};
+      verbaTodas.forEach(function (v) {
+        if (filtro.funil !== 'todos' && v.funil_id !== filtro.funil && !cs[v.campanha]) return;
+        if (filtro.funil === 'todos' && eventosTotal === 'sem' && v.funil_id === FUNIL_EVENTOS) return;
+        vc[v.campanha] = (vc[v.campanha] || 0) + (N(v.verba) || 0); nomeC[v.campanha] = v.campanha_nome; if (v.funil_id !== 'sem-funil') funC[v.campanha] = v.funil_id;
+        if (!cs[v.campanha]) cs[v.campanha] = [];
+      });
+      var lc = Object.keys(cs).map(function (k) {
+        var x = aggMkt(cs[k], vc[k] || 0); x.k = k;
+        var cont = {}; cs[k].forEach(function (r) { cont[r.funil_id] = (cont[r.funil_id] || 0) + 1; });
+        x.fun = Object.keys(cont).sort(function (a, b) { return cont[b] - cont[a]; })[0] || funC[k];
+        return x;
+      }).sort(function (a, b) { return (b.verba - a.verba) || (b.L - a.L); });
+      if (lc.length) {
+        var tp = aggMkt(leads.filter(function (r) { return r.tipo === 'trafego'; }), t.verba);
+        h += '<section class="bloco"><header class="vg-cabeca"><h2>Qualidade por campanha</h2> ' + botaoInfo('mktQual', 'Como ler o selo de qualidade') + '</header>' +
+          '<div class="tabela-rolagem"><table class="tabela matriz c-tabela mk-qual mk-camp">' + cabQual('Campanha') + '<tbody>' +
+          lc.map(function (x) { var nm = nomeC[x.k] || x.k; return linhaQual('<span class="mk-cn" title="' + esc(nm) + '">' + esc(nm) + '</span><small>' + esc(x.fun ? nomeFunil(x.fun) : 'sem funil ligado') + '</small>', x, div(tp.verba, tp.R), tp.o); }).join('') +
+          '</tbody></table></div><p class="nota">Só leads de origem paga. A verba de campanha sem lead no período também aparece, para mostrar dinheiro sem retorno.</p></section>';
+      }
+    }
+    return h;
+  }
+  function barrasMkt(titulo, itens, fmtV, extra) {
+    var tot = itens.reduce(function (a, x) { return a + x.v; }, 0), max = itens.length ? itens[0].v : 0;
+    return '<div class="mk-rank"><div class="mk-rank-tit">' + esc(titulo) + ' <b>' + fmtV(tot) + '</b></div>' + (itens.length ? itens.map(function (x) {
+      return '<div class="mk-barra-l"><span class="mk-bn">' + esc(x.n) + '</span><span class="mk-bt"><span class="mk-bb" style="width:' + (max ? (x.v / max * 100).toFixed(1) : 0) + '%"></span></span><span class="mk-bv">' + fmtV(x.v) + ' <small>' + pct(tot ? x.v / tot : null) + (extra ? ' · ' + extra(x) : '') + '</small></span></div>';
+    }).join('') : '<p class="nota">Nada no período.</p>') + '</div>';
+  }
+  function blocoRankingMkt(leads) {
+    var fs = {}; leads.forEach(function (r) { (fs[r.funil_id] = fs[r.funil_id] || []).push(r); });
+    var ag = Object.keys(fs).map(function (k) { var x = aggMkt(fs[k], 0); x.n = nomeFunil(k); return x; });
+    var mq = ag.filter(function (x) { return x.M; }).map(function (x) { return { n: x.n, v: x.M }; }).sort(function (a, b) { return b.v - a.v; });
+    var vd = ag.filter(function (x) { return x.V; }).map(function (x) { return { n: x.n, v: x.V, F: x.F }; }).sort(function (a, b) { return b.v - a.v || b.F - a.F; });
+    return '<section class="bloco"><header class="vg-cabeca"><h2>Quais funis trazem mais</h2></header><div class="mk-ranks">' +
+      barrasMkt('MQL', mq, int) + barrasMkt('Vendas', vd, int, function (x) { return usd0(x.F); }) + '</div></section>';
+  }
+  function blocoCicloMkt(leads) {
+    var fs = {}; leads.forEach(function (r) { (fs[r.funil_id] = fs[r.funil_id] || []).push(r); });
+    var lin = function (nome, rows, cls) {
+      var x = aggMkt(rows, 0), com = rows.filter(function (r) { return r.horas_contato != null; }).length;
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + nome + '</th><td>' + int(rows.length) + '</td>' +
+        '<td>' + dias1(mediana(rows.map(function (r) { return r.dias_reuniao; }))) + '<span class="vg-tx">' + int(x.R) + ' calls</span></td>' +
+        '<td>' + dias1(mediana(rows.map(function (r) { return r.dias_venda; }))) + '<span class="vg-tx">' + int(x.V) + ' vendas</span></td>' +
+        '<td>' + dias1(mediana(rows.map(function (r) { return r.dias_perda; }))) + '<span class="vg-tx">' + int(x.P) + ' perdidos</span></td>' +
+        '<td>' + horas1(mediana(rows.map(function (r) { return r.horas_contato; }))) + '</td><td>' + int(com) + '<span class="vg-tx">' + pct(rows.length ? com / rows.length : null) + '</span></td>' +
+        '<td>' + usd0(x.t) + '</td></tr>';
+    };
+    var ks = Object.keys(fs).sort(function (a, b) { return fs[b].length - fs[a].length; });
+    return '<section class="bloco"><header class="vg-cabeca"><h2>Ciclo e velocidade</h2> ' + botaoInfo('mktCiclo', 'Como o ciclo é medido') + '</header>' +
+      '<div class="tabela-rolagem"><table class="tabela matriz c-tabela mk-qual"><thead><tr><th>Funil</th><th>Leads</th><th>Lead até a call realizada<span>mediana</span></th><th>Lead até a venda<span>mediana</span></th><th>Lead até a perda<span>mediana</span></th><th>Até o 1º contato humano<span>mediana</span></th><th>Com contato humano</th><th>Ticket médio</th></tr></thead><tbody>' +
+      ks.map(function (k) { return lin(esc(nomeFunil(k)), fs[k]); }).join('') + (ks.length > 1 ? lin('Total', leads, 'vg-total') : '') + '</tbody></table></div></section>';
+  }
+  function blocoTendenciaMkt(linhas, ini, fim) {
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Tendência</h2> ' + botaoInfo('mktTend', 'Como a tendência é lida') + '</header>';
+    if (fim < ini) return h + '<p class="nota">Período ainda sem dia fechado.</p></section>';
+    // dia com menos de 10 leads fica de fora (feriado e domingo distorcem a taxa)
+    var ds = diasEntre(ini, fim), serie = ds.map(function (d) { var b = somar(linhas, [d], filtro.funil, filtro.visao); return b.optin < 10 ? { d: d } : { d: d, cpl: div(b.verba, b.optin), cmql: div(b.verba, b.mql), tx: div(b.mql, b.optin) }; });
+    var al = [];
+    [['cpl', 'CPL', true, usd], ['cmql', 'Custo por MQL', true, usd], ['tx', '% MQL', false, pct]].forEach(function (m) {
+      var s = serie.filter(function (x) { return x[m[0]] != null; });
+      if (s.length < 4) return;
+      var u = s.slice(-4), pior = function (a, b) { return m[2] ? b > a : b < a; };
+      if (pior(u[0][m[0]], u[1][m[0]]) && pior(u[1][m[0]], u[2][m[0]]) && pior(u[2][m[0]], u[3][m[0]]))
+        al.push('<b>' + esc(m[1]) + ' piorou 3 dias seguidos:</b> ' + u.map(function (x) { return esc(dm(x.d)) + ' ' + esc(m[3](x[m[0]])); }).join(' → ') + '.');
+    });
+    if (!al.length) return h + '<p class="mk-ok">Nenhuma métrica piorando 3 dias seguidos (CPL, custo por MQL e % MQL, até ' + esc(dm(fim)) + ').</p></section>';
+    return h + al.map(function (a) { return '<div class="mk-alerta">' + a + '</div>'; }).join('') + '</section>';
   }
 
   // ---------- início ----------

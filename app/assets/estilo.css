@@ -1088,3 +1088,53 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .kpi-valor.kpi-medias { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; }
 .kpi-valor.kpi-medias small { font-size: 12px; color: var(--texto-2); font-family: var(--f-texto); }
 .kpi-nao-medido .kpi-valor { color: var(--texto-2); font-style: italic; }
+
+/* ---------- Marketing (doc 48) ---------- */
+.mk-matura { margin: -4px 0 16px; }
+.mk-eq { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+.mk-fator { flex: 1 1 130px; min-width: 120px; background: #fbf9f8; border: 1px solid #eee8e6; border-radius: var(--raio); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.mk-fator.mk-res { background: var(--navy); border-color: var(--navy); color: #fff; flex-basis: 170px; }
+.mk-rot { font-size: 12px; color: var(--texto-2); }
+.mk-res .mk-rot, .mk-res .mk-sub { color: #c9d1da; }
+.mk-val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--navy); }
+.mk-res .mk-val { color: #fff; }
+.mk-sub { font-size: 11.5px; color: var(--taupe); }
+.mk-op { align-self: center; font-size: 18px; color: var(--taupe); padding: 0 2px; }
+.mk-var { font-size: 11px; color: var(--texto-2); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.mk-var.bom { color: var(--ok); } .mk-var.ruim { color: var(--erro); }
+.mk-res .mk-var { color: #c9d1da; } .mk-res .mk-var.bom { color: #a9d39f; } .mk-res .mk-var.ruim { color: #f0a493; }
+.mk-eq2 { margin: 14px 0 0; padding: 10px 14px; border-left: 3px solid var(--whiskey); background: #fbf9f8; font-size: 13.5px; line-height: 1.7; }
+.mk-eq2-rot { color: var(--texto-2); }
+.mk-eq2 small { color: var(--taupe); }
+.mk-eq2 .mk-var { display: inline; }
+.mk-unidade { margin-top: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+.mk-un-cab { font-size: 13.5px; color: var(--navy); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mk-un-cab span { color: var(--texto-2); font-size: 12.5px; }
+.mk-barra-l { display: grid; grid-template-columns: 200px 1fr 150px; gap: 12px; align-items: center; font-size: 13px; }
+.mk-bn { color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-bt { height: 14px; background: #f3eeec; border-radius: 3px; overflow: hidden; }
+.mk-bb { display: block; height: 100%; background: var(--taupe); border-radius: 3px; }
+.mk-barra-l.top .mk-bb { background: var(--whiskey); }
+.mk-barra-l.top .mk-bn { color: var(--navy); font-weight: 600; }
+.mk-bv { font-variant-numeric: tabular-nums; color: var(--navy); font-weight: 600; }
+.mk-bv small { font-weight: 400; color: var(--taupe); }
+.mk-pend { border-style: dashed; background: #fbf9f8; }
+.mk-pend .kpi-valor { color: var(--taupe); }
+.mk-qual th:first-child, .mk-qual td:first-child { text-align: left; }
+.mk-camp th:first-child { max-width: 280px; }
+.mk-cn { display: block; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-camp th small { display: block; font-size: 11px; color: var(--taupe); font-weight: 400; }
+.mk-selo { white-space: nowrap; font-size: 12px; color: var(--texto-2); }
+.mk-selo i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--grey); }
+.mk-selo.bom i { background: var(--ok); } .mk-selo.ruim i { background: var(--erro); } .mk-selo.ok i { background: #c9a227; }
+.mk-selo.ruim { color: var(--erro); }
+.mk-ranks { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px 40px; }
+.mk-rank { display: flex; flex-direction: column; gap: 6px; }
+.mk-rank-tit { font-size: 13px; color: var(--navy); font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid #eee8e6; margin-bottom: 4px; }
+.mk-rank-tit b { float: right; }
+.mk-rank .mk-barra-l { grid-template-columns: 170px 1fr 160px; }
+.mk-ok { color: var(--ok); font-size: 13.5px; margin: 0; }
+@media (max-width: 700px) { .mk-barra-l, .mk-rank .mk-barra-l { grid-template-columns: 120px 1fr 110px; } .mk-ranks { grid-template-columns: 1fr; } }
+.mk-val { white-space: nowrap; font-size: 20px; }
+.tabela.matriz.mk-qual th:first-child, .tabela.matriz.mk-qual td:first-child { text-align: left; }
+.mk-alerta { margin: 0 0 8px; padding: 10px 14px; border-left: 3px solid var(--erro); background: #f8eeeb; border-radius: 4px; font-size: 13.5px; color: var(--texto); line-height: 1.5; }
