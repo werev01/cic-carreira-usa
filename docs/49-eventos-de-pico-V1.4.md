@@ -1,4 +1,4 @@
-# 49 · Eventos de pico (tela e base) V1.3
+# 49 · Eventos de pico (tela e base) V1.4
 
 Pedido do Japa em 28/12. Tela exclusiva de análise dos eventos de pico, quebra dos eventos em todas as telas e ajustes em Funis e Desempenho. Este doc registra o que foi ou não implementado.
 
@@ -17,6 +17,13 @@ Pedido do Japa em 28/12. Tela exclusiva de análise dos eventos de pico, quebra 
 - Aba Canais e campanhas pronta (build 2026-12-28d).
 - De-para de canal validado pelo Japa e guardado em `cic_config.evento_canais`.
 - `evento_verba` passa a trazer o conjunto de anúncios (migration 0042).
+
+**V1.4 (28/12, 16h15), pedidos do Japa:**
+- Desempenho dava "statement timeout": a `vw_negocios` foi reescrita (migration 0044) e caiu de ~5,5 s para ~1,3 s na consulta mais pesada, com o mesmo resultado linha a linha.
+- Metas: a coluna "taxa" virou "Conversão hoje (contra a conversão da meta)", com cabeçalho e explicação no botão i.
+- Pesquisa: sem coluna de MQL. O MQL fica dentro da barra (parte escura, verde ou vermelha quando foge da média) e o detalhe aparece ao passar o mouse. Gráficos variados por pergunta (rosca, colunas e barras) em `cic_config.evento_pesquisa.grafico`, e colunas comparando quem respondeu e quem não respondeu.
+- Canais: insights de verdade em cards (Destaque, Acelerar, Corrigir), bloco Tráfego e orgânico com CPL e custo por MQL só do tráfego e da verba dividida por todos, quantidade junto do % em todas as colunas, detalhe da UTM só ao clicar no canal, "Inscritos na semana" explicado e gráfico de custo por MQL por conjunto.
+- Aba Comparar eventos pronta, com o parecer escrito do Boom de Janeiro (`cic_config.evento_parecer`, migration 0046).
 
 ## Decisões (Japa, 28/12)
 
@@ -90,7 +97,7 @@ Conferência de 28/12, depois da carga:
 
 ## Telas
 
-Build 2026-12-28a: base, renomes e Visão geral. 2026-12-28b: menu. 2026-12-28c: Pesquisa. 2026-12-28d: Canais e campanhas.
+Build 2026-12-28a: base, renomes e Visão geral. 2026-12-28b: menu. 2026-12-28c: Pesquisa. 2026-12-28d: Canais e campanhas. 2026-12-28e: ajustes do Japa e Comparar eventos.
 
 - **Menu:** Início, Desempenho, Funis, Eventos de pico, Closers...
 - **Funil → Funis.** **Marketing → Desempenho**, com ícone de gráfico.
@@ -117,7 +124,12 @@ Build 2026-12-28a: base, renomes e Visão geral. 2026-12-28b: menu. 2026-12-28c:
     - Por canal: leads (com % do total), MQL, pesquisa, ao vivo e aplicou (depois do evento), vendas, faturamento e, durante a captação, os últimos 7 dias contra os 7 anteriores. Abaixo de cada canal, até 6 linhas de detalhe.
     - Tráfego pago por campanha e por conjunto: verba, leads, CPL, MQL, custo por MQL, vendas e ROAS, com selo (verde até 80% do custo médio por MQL, vermelho a partir de 125% ou sem MQL).
     - Por anúncio (utm_content): leads, MQL, pesquisa, aplicou e vendas, sem verba, porque a Meta grava custo só por campanha e conjunto.
-  - Comparar eventos: **ainda não feita**.
+  - **Comparar eventos (pronta):**
+    - Filtros: comparar com (outro evento) e alinhar por dia de captação ou por dias até o evento.
+    - Cards de leitura: captação à frente ou atrás no mesmo ponto, qualidade (MQL), custo, pesquisa e projeção do final pelo formato da curva do outro evento.
+    - Quatro curvas acumuladas (inscritos, MQL, investimento e pesquisas), com dica ao passar o mouse.
+    - Tabela no mesmo ponto (evento atual, o outro no mesmo dia, diferença e onde o outro fechou a captação).
+    - Funil completo dos dois até hoje e o parecer escrito de cada evento que tiver um.
 
 ### De-para de canal (cic_config.evento_canais)
 
@@ -183,5 +195,4 @@ Fluxo **[USA] Util · MQL dos eventos (carga 28/12)** (UZ4VWbrmQ7sWOCMd, pasta c
 
 1. Conferir a primeira inscrição nova que passar pelo fluxo novo (MQL ou LEAD certo, sem aviso no Slack).
 2. **Presença por aula** do Grande Plano: os fluxos do Zoom gravam o dia de cada presença no Supabase. Precisa ficar pronto antes de 18/01.
-3. **Aba Comparar eventos:** dezembro e janeiro no mesmo dia de captação e parecer do Boom de Janeiro.
-4. Mapear no fluxo de aplicação o Typebot de aplicação do Grande Plano quando ele existir (hoje só o do Boom está no mapa `APLICACOES`).
+3. Mapear no fluxo de aplicação o Typebot de aplicação do Grande Plano quando ele existir (hoje só o do Boom está no mapa `APLICACOES`).
