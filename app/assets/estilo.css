@@ -1180,3 +1180,15 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .ev-insight { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--ok); background: #f1f5f0; font-size: 13px; border-radius: 4px; }
 @media (max-width: 1100px) { .ev-perguntas { grid-template-columns: 1fr; } }
 .tabela.c-tabela.ev-resp thead th:first-child, .tabela.c-tabela.ev-resp tbody th { text-align: left; }
+.ev-ins { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.ev-ins p { margin: 0; padding: 9px 12px; border-radius: 4px; font-size: 13.5px; line-height: 1.45; }
+.ev-ins p span { display: inline-block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; margin-right: 10px; }
+.ev-ins-corrigir { background: #f8eeeb; border-left: 3px solid var(--erro); } .ev-ins-corrigir span { color: var(--erro); }
+.ev-ins-acelerar { background: #f1f5f0; border-left: 3px solid var(--ok); } .ev-ins-acelerar span { color: var(--ok); }
+.tabela.c-tabela.ev-canais tbody th, .tabela.c-tabela.ev-canais thead th:first-child { text-align: left; }
+.ev-canais tr.ev-canal th, .ev-canais tr.ev-canal td { border-top: 1px solid #e3ddda; }
+.ev-canais tr.ev-subl th, .ev-canais tr.ev-subl td { font-size: 12px; color: var(--texto-2); padding-top: 3px; padding-bottom: 3px; border-bottom: 0; }
+.ev-sub { padding-left: 16px; display: inline-block; }
+.ev-h3 { font-family: var(--f-texto); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--taupe); margin: 18px 0 8px; font-weight: 600; }
+.ev-canais .mk-cn { display: inline-block; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ev-canais tbody th small { display: block; font-size: 11px; color: var(--texto-2); font-weight: 400; }

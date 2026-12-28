@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-28c';
+  var BUILD = '2026-12-28d';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -2566,6 +2566,7 @@
     if (EV_INFOS_OK) return; EV_INFOS_OK = true;
     INFOS.evMetas = '<b>Metas do evento</b><p>Inscritos é a meta em número. As outras são taxas: pesquisa, ao vivo e MQL sobre os inscritos; aplicação sobre quem foi ao vivo; vendas sobre as aplicações.</p><p>A meta em número de cada linha sai da cadeia: com 400 inscritos, pesquisa = 60% × 400 = 240, ao vivo = 200, aplicação = 20% de 200 = 40, vendas = 25% de 40 = 10.</p><p>A barra mostra quanto do número já foi feito. Ao lado, a taxa real contra a taxa da meta.</p><p>Inscrito da meta é só quem entrou até o último dia de captação. Quem entrou depois (replay) aparece à parte.</p>';
     INFOS.evCaptacao = '<b>Captação</b><p>Do primeiro dia de captação até o dia do evento (cadastro do evento).</p><p><b>Ritmo</b>: média de inscritos por dia nos últimos 7 dias completos (sem hoje). <b>Projeção</b>: inscritos de hoje + ritmo × dias que faltam. <b>Precisa por dia</b>: o que falta para a meta ÷ dias que faltam, contando hoje.</p><p><b>Investimento</b>: verba da Meta das campanhas ligadas ao evento (pelo mapa de campanhas ou pelo padrão do nome, ex.: gp2027).</p>';
+    INFOS.evCanais = '<b>Canais e campanhas</b><p>O canal sai das UTMs de cada inscrito, por regras em ordem (cic_config.evento_canais): campanha da Meta com verba ou utm_medium=paid é Meta Ads; utm_source whatsapp com grupo, disparo ou sdr_ vira o WhatsApp de cada tipo; e-mail, Instagram, YouTube, Facebook, TikTok, LinkedIn, parceria e replay pelo utm_source; sem source e sem campanha é Sem UTM.</p><p>O detalhe do canal é o utm_medium quando ele diz algo (bio, stories, direct) e senão o utm_content, sem a data no fim.</p><p><b>Corrigir / Acelerar</b>: regras automáticas. Campanha com custo por MQL 50% acima da média do tráfego ou sem MQL; canal com MQL bem acima ou abaixo da média; canal que desacelerou na última semana; anúncio com 10 inscritos ou mais e nenhum MQL.</p><p>Selo do tráfego: custo por MQL contra a média (verde até 80%, vermelho a partir de 125% ou sem MQL).</p>';
  INFOS.evPesq = '<b>Aba Pesquisa</b><p>Cada bloco é uma pergunta: quantos marcaram cada resposta e quanto cada grupo converteu (MQL, foi ao vivo, aplicou, comprou).</p><p>Permissão de trabalho e nível de inglês vêm da inscrição e da pesquisa (vale a resposta mais recente). As outras perguntas são só de quem respondeu a pesquisa.</p><p>Verde: grupo com pelo menos 10 pessoas e taxa 50% acima da média da pergunta. Vermelho: 50% abaixo.</p><p>As colunas de ao vivo, aplicação e vendas aparecem depois do evento.</p>';
     INFOS.evFunil = '<b>Funil do evento</b><p>Pesquisa, ao vivo, aplicação e sinal pago contam quem está com o campo "Sim" no Pipedrive (Pesquisa Respondida, Participou do Evento, Aplicação Respondida, Sinal pago). As etapas não entram na conta.</p><p>MQL e SQL são a qualificação do negócio. Agendada, realizada e venda são do próprio negócio do evento.</p><p>As taxas comparam cada número com o da etapa anterior.</p>';
   }
@@ -2594,6 +2595,7 @@
             return '<button type="button" data-aba="' + a[0] + '" class="' + (evSel.aba === a[0] ? 'ativa' : '') + '">' + a[1] + '</button>'; }).join('') + '</nav></div>';
         if (evSel.aba === 'geral') h += evVisaoGeral(ev, res[0], res[1]);
         else if (evSel.aba === 'pesquisa') h += evPesquisa(ev, res[0]);
+        else if (evSel.aba === 'canais') h += evCanais(ev, res[0], res[1]);
         else h += '<section class="bloco"><p class="painel-msg">Em construção: próxima etapa (doc 49).</p></section>';
         $('painel').innerHTML = h;
         $('f-evento').addEventListener('change', function () { evSel.id = this.value; guardar('cic-usa-evento', evSel.id); telaEventos(); });
@@ -2728,6 +2730,155 @@
       h += '</section>';
     });
     return h + '</div>';
+  }
+  // Aba Canais e campanhas (doc 49). Canal pelo de-para de UTM em cic_config.evento_canais (regras em ordem).
+  // Custo: verba da Meta por campanha e por conjunto (evento_verba). Anúncio (utm_content) só tem leads, a Meta não dá verba por anúncio aqui.
+  function evNormU(s) { return String(s == null ? '' : s).trim().toLowerCase(); }
+  function evCanalDe(r, C) {
+    var src = evNormU(r.utm_source), med = evNormU(r.utm_medium), cont = evNormU(r.utm_content), term = evNormU(r.utm_term), camp = evNormU(r.utm_campaign);
+    var regras = (C && C.regras) || [], achou = null;
+    for (var i = 0; i < regras.length && !achou; i++) {
+      var se = regras[i].se || {}, ok = true;
+      if (se.trafego && r.tipo !== 'trafego') ok = false;
+      if (ok && se.source && se.source.indexOf(src) < 0) ok = false;
+      if (ok && se.medium && se.medium.indexOf(med) < 0) ok = false;
+      if (ok && se.term && se.term.indexOf(term) < 0) ok = false;
+      if (ok && se.content_prefixo && !se.content_prefixo.some(function (p) { return cont.indexOf(p) === 0; })) ok = false;
+      if (ok && se.vazio && (src || camp)) ok = false;
+      if (ok) achou = regras[i];
+    }
+    var canal = achou ? achou.canal : ((C && C.outros) || 'Outros');
+    var gen = (C && C.medium_generico) || [];
+    var limpa = function (s) { return s && !/^\{\{.*\}\}$/.test(s) ? s.replace(/[_-]?\d{4}$/, '') : ''; };
+    var det = achou && achou.pago ? (r.utm_campaign || '(sem campanha)') : (med && gen.indexOf(med) < 0 ? med : limpa(cont) || med || '(sem detalhe)');
+    return { canal: canal, pago: !!(achou && achou.pago), det: det };
+  }
+  function evAgg(rows) {
+    var a = { n: rows.length, mql: 0, pesq: 0, vivo: 0, apl: 0, v: 0, f: 0 };
+    rows.forEach(function (r) { if (r.mql) a.mql++; if (r.pesquisa_em) a.pesq++; if (r.ao_vivo_em) a.vivo++; if (r.aplicacao_em) a.apl++; if (r.venda) { a.v++; a.f += +r.valor || 0; } });
+    return a;
+  }
+  function evCanais(ev, L, verba) {
+    var C = cfg.evento_canais || {}, hoje = hojeLocal(), houve = hoje > ev.datas[0];
+    var emCapt = hoje >= ev.inicio_captacao && hoje <= ev.fim_captacao;
+    L.forEach(function (r) { var c = evCanalDe(r, C); r._canal = c.canal; r._pago = c.pago; r._det = c.det; });
+    var tot = evAgg(L), medMql = div(tot.mql, tot.n);
+    var vt = verba.reduce(function (s, v) { return s + (+v.verba || 0); }, 0);
+    var pagos = L.filter(function (r) { return r._pago; }), aggP = evAgg(pagos);
+    // janelas de ritmo: últimos 7 dias completos contra os 7 anteriores
+    var fimR = emCapt ? somaDia(hoje, -1) : (hoje < ev.fim_captacao ? hoje : ev.fim_captacao);
+    var j1 = diasEntre(somaDia(fimR, -6), fimR), j0 = diasEntre(somaDia(fimR, -13), somaDia(fimR, -7));
+    var noJ = function (rows, js) { var s = {}; js.forEach(function (d) { s[d] = 1; }); return rows.filter(function (r) { return s[r.dia]; }).length; };
+    // por canal
+    var porC = {}; L.forEach(function (r) { (porC[r._canal] = porC[r._canal] || []).push(r); });
+    var canais = Object.keys(porC).map(function (k) { var rs = porC[k]; return { k: k, rows: rs, a: evAgg(rs), pago: rs[0]._pago, r1: noJ(rs, j1), r0: noJ(rs, j0) }; })
+      .sort(function (a, b) { return b.a.n - a.a.n; });
+    // por campanha e conjunto (verba)
+    var vCamp = {}, vConj = {}, nomeCamp = {}, nomeConj = {}, conjDaCamp = {};
+    verba.forEach(function (v) {
+      vCamp[v.campanha] = (vCamp[v.campanha] || 0) + (+v.verba || 0); nomeCamp[v.campanha] = v.campanha_nome;
+      if (v.conjunto) {
+        vConj[v.conjunto] = (vConj[v.conjunto] || 0) + (+v.verba || 0); nomeConj[v.conjunto] = v.conjunto_nome;
+        (conjDaCamp[v.conjunto] = conjDaCamp[v.conjunto] || {})[v.campanha_nome] = 1;
+      }
+    });
+    var agrupa = function (rows, chave) { var o = {}; rows.forEach(function (r) { var k = chave(r); (o[k] = o[k] || []).push(r); }); return o; };
+    // A Meta às vezes ganha prefixo no nome (LMTGP2027_... na Meta, GP2027_... na UTM): casa exato e senão pelo fim do nome.
+    var chavesMeta = Object.keys(vCamp);
+    var casaCamp = function (u) {
+      if (!u || /^\{\{/.test(u)) return '(sem campanha)';
+      if (vCamp[u] != null) return u;
+      var m = chavesMeta.filter(function (k) { return k.length > u.length && k.slice(-u.length) === u; });
+      return m.length === 1 ? m[0] : u;
+    };
+    var lc = agrupa(pagos, function (r) { return casaCamp(evNormU(r.utm_campaign)); });
+    Object.keys(vCamp).forEach(function (k) { if (!lc[k]) lc[k] = []; });
+    var camps = Object.keys(lc).map(function (k) { var a = evAgg(lc[k]); a.k = k; a.nome = nomeCamp[k] || (k.charAt(0) === '(' ? k : (lc[k][0] && lc[k][0].utm_campaign) || k); a.verba = vCamp[k] || 0; return a; })
+      .sort(function (a, b) { return b.verba - a.verba || b.n - a.n; });
+    var lj = agrupa(pagos, function (r) { var t = evNormU(r.utm_term); return t && !/^\{\{/.test(t) ? t : '(sem conjunto)'; });
+    Object.keys(vConj).forEach(function (k) { if (!lj[k]) lj[k] = []; });
+    var conjs = Object.keys(lj).map(function (k) { var a = evAgg(lj[k]); a.k = k; a.nome = nomeConj[k] || (k.charAt(0) === '(' ? k : (lj[k][0] && lj[k][0].utm_term) || k); var cs = Object.keys(conjDaCamp[k] || {}); a.camp = cs.length === 1 ? cs[0] : cs.length > 1 ? cs.length + ' campanhas' : ((lj[k][0] && !/^\{\{/.test(lj[k][0].utm_campaign || '') && lj[k][0].utm_campaign) || ''); a.verba = vConj[k] || 0; return a; })
+      .sort(function (a, b) { return b.verba - a.verba || b.n - a.n; });
+    var la = agrupa(pagos, function (r) { var c = String(r.utm_content || '').trim(); return c && !/^\{\{/.test(c) ? c : '(sem nome do anúncio)'; });
+    var anuncios = Object.keys(la).map(function (k) { var a = evAgg(la[k]); a.k = k; return a; }).sort(function (a, b) { return b.n - a.n; });
+    var cmMedio = div(vt, aggP.mql);
+    // ---------- insights (regras) ----------
+    var ins = [];
+    var semUtm = porC['Sem UTM'] ? porC['Sem UTM'].length : 0;
+    if (semUtm && semUtm / tot.n >= 0.08) ins.push(['corrigir', 'Corrige o rastreio: <b>' + int(semUtm) + ' inscritos (' + pct(semUtm / tot.n) + ')</b> chegaram sem UTM. Link sem UTM entra como direto e some da conta de canal.']);
+    camps.forEach(function (c) {
+      if (c.verba >= 50 && !c.mql && c.n >= 5) ins.push(['corrigir', '<b>' + esc(c.nome) + '</b> gastou ' + usd0(c.verba) + ', trouxe ' + int(c.n) + ' inscritos e <b>nenhum MQL</b>. Pausa ou troca o público.']);
+      else if (c.n >= 10 && c.mql && cmMedio) {
+        var cm = c.verba / c.mql;
+        if (cm >= cmMedio * 1.5) ins.push(['corrigir', 'Revisa <b>' + esc(c.nome) + '</b>: custo por MQL ' + usd(cm) + ', ' + nf1.format(cm / cmMedio) + 'x a média do tráfego (' + usd(cmMedio) + ').']);
+        else if (cm <= cmMedio * 0.7) ins.push(['acelerar', 'Põe mais verba em <b>' + esc(c.nome) + '</b>: custo por MQL ' + usd(cm) + ', ' + pct(1 - cm / cmMedio) + ' abaixo da média do tráfego.']);
+      }
+    });
+    conjs.forEach(function (c) {
+      if (c.verba >= 30 && c.n >= 5 && !c.mql) ins.push(['corrigir', 'Conjunto <b>' + esc(c.nome) + '</b>: ' + usd0(c.verba) + ' e ' + int(c.n) + ' inscritos sem nenhum MQL.']);
+      else if (c.n >= 10 && c.mql && cmMedio && c.verba / c.mql >= cmMedio * 1.5) ins.push(['corrigir', 'Conjunto <b>' + esc(c.nome) + '</b> sai caro: custo por MQL ' + usd(c.verba / c.mql) + ', ' + nf1.format(c.verba / c.mql / cmMedio) + 'x a média do tráfego. Corta verba dele ou troca o criativo.']);
+      else if (c.n >= 10 && c.mql && cmMedio && c.verba / c.mql <= cmMedio * 0.6) ins.push(['acelerar', 'Conjunto <b>' + esc(c.nome) + '</b> é o mais barato por MQL (' + usd(c.verba / c.mql) + '). Escala ele antes de abrir público novo.']);
+    });
+    canais.forEach(function (c) {
+      var tx = div(c.a.mql, c.a.n);
+      if (c.k === 'Sem UTM' || c.k === 'Meta Ads') return;
+      if (c.a.n >= 10 && medMql && tx >= medMql * 1.3 && c.a.n / tot.n < 0.25) ins.push(['acelerar', 'Acelera <b>' + esc(c.k) + '</b>: ' + pct(tx) + ' de MQL, acima da média (' + pct(medMql) + '), e hoje traz só ' + pct(c.a.n / tot.n) + ' dos inscritos.']);
+      if (c.a.n >= 15 && medMql && tx <= medMql * 0.6) ins.push(['corrigir', '<b>' + esc(c.k) + '</b> traz volume sem qualificação: ' + pct(tx) + ' de MQL contra ' + pct(medMql) + ' da média. Ajusta a mensagem ou o público desse canal.']);
+      if (emCapt && c.r0 >= 10 && c.r1 <= c.r0 * 0.6) ins.push(['corrigir', '<b>' + esc(c.k) + '</b> desacelerou: ' + int(c.r1) + ' inscritos nos últimos 7 dias contra ' + int(c.r0) + ' nos 7 anteriores.']);
+    });
+    var mqlPago = div(aggP.mql, aggP.n);
+    anuncios.forEach(function (a) {
+      if (a.k.charAt(0) === '(' || a.n < 10) return;
+      if (!a.mql) ins.push(['corrigir', 'Anúncio <b>' + esc(a.k) + '</b>: ' + int(a.n) + ' inscritos e nenhum MQL.']);
+      else if (mqlPago && a.mql / a.n <= mqlPago * 0.5) ins.push(['corrigir', 'Anúncio <b>' + esc(a.k) + '</b> atrai o público errado: ' + pct(a.mql / a.n) + ' de MQL contra ' + pct(mqlPago) + ' do tráfego. Pausa ou muda a promessa do criativo.']);
+      else if (mqlPago && a.n >= 15 && a.mql / a.n >= mqlPago * 1.3) ins.push(['acelerar', 'Anúncio <b>' + esc(a.k) + '</b> qualifica melhor: ' + pct(a.mql / a.n) + ' de MQL contra ' + pct(mqlPago) + ' do tráfego. Usa ele de base para os próximos criativos.']);
+    });
+    if (houve) {
+      var melhor = canais.filter(function (c) { return c.a.n >= 10; }).map(function (c) { return { c: c, t: div(c.a.apl, c.a.n) }; }).sort(function (a, b) { return b.t - a.t; })[0];
+      if (melhor && melhor.t) ins.push(['acelerar', 'Quem veio de <b>' + esc(melhor.c.k) + '</b> aplicou ' + pct(melhor.t) + ', o melhor canal do evento. No próximo, começa por ele.']);
+    }
+    var k = function (rot, val, sub, cls) { return '<div class="kpi' + (cls ? ' ' + cls : '') + '"><div class="kpi-rotulo">' + rot + '</div><div class="kpi-valor">' + val + '</div><div class="kpi-sub">' + (sub || '') + '</div></div>'; };
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Canais e campanhas</h2> ' + botaoInfo('evCanais', 'Como os canais são contados') + '</header><div class="kpis">' +
+      k('Inscritos pagos', int(pagos.length), pct(div(pagos.length, tot.n)) + ' do total · orgânico ' + pct(div(tot.n - pagos.length, tot.n))) +
+      k('MQL do tráfego', pct(div(aggP.mql, aggP.n)), 'orgânico: ' + pct(div(tot.mql - aggP.mql, tot.n - aggP.n))) +
+      k('Custo por MQL (tráfego)', usd(cmMedio), usd0(vt) + ' de verba') +
+      k('Sem UTM', int(semUtm), pct(div(semUtm, tot.n)) + ' dos inscritos', semUtm / tot.n >= 0.08 ? 'ev-ruim' : '') + '</div>';
+    h += '<div class="ev-ins">' + (ins.length ? ins.slice(0, 10).sort(function (a, b) { return a[0] === b[0] ? 0 : a[0] === 'corrigir' ? -1 : 1; }).map(function (i) {
+      return '<p class="ev-ins-' + i[0] + '"><span>' + (i[0] === 'corrigir' ? 'Corrigir' : 'Acelerar') + '</span>' + i[1] + '</p>'; }).join('') : '<p class="nota">Sem alerta por enquanto: nenhum canal ou campanha fora da curva.</p>') + '</div></section>';
+    // tabela de canais
+    var cab = '<th>Leads</th><th>MQL</th><th>Pesquisa</th>' + (houve ? '<th>Ao vivo</th><th>Aplicou</th>' : '') + '<th>Vendas</th><th>Faturamento</th>' + (emCapt ? '<th>Últimos 7 dias<span>contra os 7 anteriores</span></th>' : '');
+    var lin = function (nome, a, cls, extra) {
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + nome + '</th><td>' + int(a.n) + '<span class="vg-tx">' + pct(div(a.n, tot.n)) + '</span></td>' +
+        '<td>' + int(a.mql) + '<span class="vg-tx">' + pct(div(a.mql, a.n)) + '</span></td><td>' + pct(div(a.pesq, a.n)) + '</td>' +
+        (houve ? '<td>' + pct(div(a.vivo, a.n)) + '</td><td>' + pct(div(a.apl, a.n)) + '</td>' : '') +
+        '<td>' + int(a.v) + '</td><td>' + (a.f ? usd0(a.f) : '-') + '</td>' + (emCapt ? '<td>' + (extra || '') + '</td>' : '') + '</tr>';
+    };
+    var ritmo = function (c) { var d = c.r1 - c.r0; return int(c.r1) + ' <span class="mk-var ' + (c.r0 >= 5 ? (d > 0 ? 'bom' : d < 0 ? 'ruim' : '') : '') + '">' + (c.r0 ? (d >= 0 ? '▲ ' : '▼ ') + int(Math.abs(d)) : '') + '</span>'; };
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Por canal</h2></header><div class="tabela-rolagem"><table class="tabela c-tabela ev-canais"><thead><tr><th>Canal</th>' + cab + '</tr></thead><tbody>' +
+      canais.map(function (c) {
+        var subs = agrupa(c.rows, function (r) { return r._det; });
+        var sl = Object.keys(subs).map(function (d) { return { d: d, a: evAgg(subs[d]) }; }).sort(function (a, b) { return b.a.n - a.a.n; });
+        var mostra = c.k === 'Meta Ads' ? [] : sl.slice(0, 6);
+        return lin('<b>' + esc(c.k) + '</b>', c.a, 'ev-canal', ritmo(c)) + (sl.length > 1 ? mostra.map(function (s) { return lin('<span class="ev-sub">' + esc(s.d) + '</span>', s.a, 'ev-subl'); }).join('') : '');
+      }).join('') + lin('Total', tot, 'vg-total', '') + '</tbody></table></div><p class="nota">Abaixo de cada canal, o detalhe pelo utm_medium ou utm_content (até 6). Meta Ads está aberto por campanha, conjunto e anúncio logo abaixo.</p></section>';
+    // tráfego: campanha, conjunto, anúncio
+    var linP = function (nome, a, cm) {
+      var c = a.verba && a.mql ? a.verba / a.mql : null;
+      var sel = a.verba ? (!a.mql ? 'ruim' : cm && c <= cm * 0.8 ? 'bom' : cm && c >= cm * 1.25 ? 'ruim' : 'ok') : '';
+      return '<tr><th>' + nome + '</th><td>' + (sel ? '<span class="mk-selo ' + sel + '"><i></i></span>' : '') + '</td><td>' + (a.verba ? usd0(a.verba) : '-') + '</td><td>' + int(a.n) + '</td><td>' + (a.verba && a.n ? usd(a.verba / a.n) : '-') + '</td>' +
+        '<td>' + int(a.mql) + '<span class="vg-tx">' + pct(div(a.mql, a.n)) + '</span></td><td>' + (c != null ? usd(c) : '-') + '</td><td>' + int(a.v) + '</td><td>' + (a.verba && a.f ? nf2.format(a.f / a.verba) + 'x' : '-') + '</td></tr>';
+    };
+    var cabP = '<th></th><th>Verba</th><th>Leads</th><th>CPL</th><th>MQL<span>% dos leads</span></th><th>Custo por MQL</th><th>Vendas</th><th>ROAS</th>';
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Tráfego pago</h2></header>' +
+      '<h3 class="ev-h3">Por campanha</h3><div class="tabela-rolagem"><table class="tabela c-tabela mk-qual ev-canais"><thead><tr><th>Campanha</th>' + cabP + '</tr></thead><tbody>' +
+      camps.map(function (c) { return linP('<span class="mk-cn" title="' + esc(c.nome) + '">' + esc(c.nome) + '</span>', c, cmMedio); }).join('') + '</tbody></table></div>' +
+      '<h3 class="ev-h3">Por conjunto de anúncios</h3><div class="tabela-rolagem"><table class="tabela c-tabela mk-qual ev-canais"><thead><tr><th>Conjunto</th>' + cabP + '</tr></thead><tbody>' +
+      conjs.map(function (c) { return linP('<span class="mk-cn" title="' + esc(c.nome) + '">' + esc(c.nome) + '</span><small>' + esc(c.camp) + '</small>', c, cmMedio); }).join('') + '</tbody></table></div>' +
+      '<p class="nota">Verba e leads casam pelo nome: utm_campaign com a campanha da Meta (aceita prefixo novo no nome, como LMT) e utm_term com o conjunto. Conjunto com o mesmo nome em mais de uma campanha soma tudo numa linha.</p>' +
+      '<h3 class="ev-h3">Por anúncio (sem verba: a Meta não manda custo por anúncio aqui)</h3><div class="tabela-rolagem"><table class="tabela c-tabela mk-qual ev-canais"><thead><tr><th>Anúncio</th><th>Leads</th><th>MQL<span>% dos leads</span></th><th>Pesquisa</th>' + (houve ? '<th>Aplicou</th>' : '') + '<th>Vendas</th></tr></thead><tbody>' +
+      anuncios.map(function (a) { return '<tr><th><span class="mk-cn" title="' + esc(a.k) + '">' + esc(a.k) + '</span></th><td>' + int(a.n) + '</td><td>' + int(a.mql) + '<span class="vg-tx">' + pct(div(a.mql, a.n)) + '</span></td><td>' + pct(div(a.pesq, a.n)) + '</td>' + (houve ? '<td>' + pct(div(a.apl, a.n)) + '</td>' : '') + '<td>' + int(a.v) + '</td></tr>'; }).join('') +
+      '</tbody></table></div></section>';
+    return h;
   }
   function uniq(a) { var o = {}; a.forEach(function (x) { o[x] = 1; }); return Object.keys(o); }
   // Inscritos acumulados na captação contra a linha da meta (reta do 0 até a meta no último dia) e a projeção
