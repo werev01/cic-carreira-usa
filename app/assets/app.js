@@ -7,14 +7,14 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-28a';
+  var BUILD = '2026-12-28b';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
     inicio:    { rotulo: 'Início',             desc: 'Meta do mês e ritmo por dia útil, investimento e retorno, funil, evolução e comparativo.', ic: 'inicio' },
+    mkt:       { rotulo: 'Desempenho',         desc: 'Equação da receita, custos, qualidade de funis e campanhas, ranking e ciclo, pelos leads que entraram no período.', ic: 'grafico' },
     funil:     { rotulo: 'Funis',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial, e todos os funis lado a lado.', ic: 'funil' },
     eventos:   { rotulo: 'Eventos de pico',    desc: 'Cada evento: captação, metas, funil do evento, pesquisa, canais e comparação entre eventos.', ic: 'evento' },
-    mkt:       { rotulo: 'Desempenho',         desc: 'Equação da receita, custos, qualidade de funis e campanhas, ranking e ciclo, pelos leads que entraram no período.', ic: 'grafico' },
     // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
     closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
     sdrs:      { rotulo: 'SDRs',               desc: 'Funil de cada SDR (leads, ligações, conversas e agendamentos), atividades no Pipedrive e reativação de base.', ic: 'closers' },
