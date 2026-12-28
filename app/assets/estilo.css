@@ -1138,3 +1138,35 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .mk-val { white-space: nowrap; font-size: 20px; }
 .tabela.matriz.mk-qual th:first-child, .tabela.matriz.mk-qual td:first-child { text-align: left; }
 .mk-alerta { margin: 0 0 8px; padding: 10px 14px; border-left: 3px solid var(--erro); background: #f8eeeb; border-radius: 4px; font-size: 13.5px; color: var(--texto); line-height: 1.5; }
+
+/* ---------- Eventos de pico (doc 49) ---------- */
+.ev-abas { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 14px; border-bottom: 1px solid #e3ddda; }
+.ev-abas button { font: inherit; font-size: 13.5px; background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; color: var(--texto-2); cursor: pointer; margin-bottom: -1px; }
+.ev-abas button:hover { color: var(--navy); }
+.ev-abas button.ativa { color: var(--navy); font-weight: 600; border-bottom-color: var(--whiskey); }
+.kpi.ev-bom .kpi-valor { color: var(--ok); } .kpi.ev-ruim .kpi-valor { color: var(--erro); }
+.ev-metas { display: flex; flex-direction: column; gap: 10px; }
+.ev-meta { display: grid; grid-template-columns: 110px 110px 1fr 56px 260px; gap: 14px; align-items: center; font-size: 13.5px; }
+.ev-meta-rot { color: var(--navy); font-weight: 600; }
+.ev-meta-num { font-variant-numeric: tabular-nums; color: var(--texto-2); } .ev-meta-num b { color: var(--navy); font-size: 15px; }
+.ev-meta-barra { height: 16px; background: #f3eeec; border-radius: 4px; overflow: hidden; }
+.ev-meta-barra span { display: block; height: 100%; background: var(--whiskey); border-radius: 4px; }
+.ev-meta-barra span.ok { background: var(--ok); }
+.ev-meta-pct { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--whiskey); text-align: right; } .ev-meta-pct.ok { color: var(--ok); }
+.ev-meta-tx { font-size: 12.5px; color: var(--texto-2); } .ev-meta-tx b.bom { color: var(--ok); } .ev-meta-tx b.ruim { color: var(--erro); }
+.ev-fluxo-tit { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--taupe); margin: 6px 0 8px; }
+.ev-fluxo { margin-bottom: 16px; }
+.ev-seta { align-self: center; display: flex; flex-direction: column; align-items: center; min-width: 64px; color: var(--taupe); font-size: 12px; }
+.ev-seta b { color: var(--navy); font-size: 13px; } .ev-seta small { font-size: 10.5px; text-align: center; line-height: 1.2; }
+.ev-seta::before { content: '→'; font-size: 16px; line-height: 1; }
+.ev-graf-caixa { margin-top: 18px; }
+.ev-graf { width: 100%; height: auto; display: block; }
+.ev-graf-leg { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--texto-2); margin-bottom: 4px; }
+.ev-graf-leg i { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; }
+.ev-graf-leg i.l { background: var(--navy); } .ev-graf-leg i.b { background: #d9cfc9; height: 9px; } .ev-graf-leg i.m { border-top: 2px dashed var(--taupe); height: 0; } .ev-graf-leg i.p { border-top: 2px dashed var(--whiskey); height: 0; }
+.ev-g-grade { stroke: #eee8e6; stroke-width: 1; } .ev-g-eixo { font-size: 11px; fill: var(--texto-2); }
+.ev-g-barra { fill: #e4dbd5; } .ev-g-linha { fill: none; stroke: var(--navy); stroke-width: 2.5; stroke-linejoin: round; }
+.ev-g-meta { stroke: var(--taupe); stroke-width: 1.5; stroke-dasharray: 5 4; } .ev-g-proj { stroke: var(--whiskey); stroke-width: 2; stroke-dasharray: 5 4; }
+.ev-g-ponto { fill: var(--navy); } .ev-g-rot { font-size: 12px; fill: var(--navy); font-weight: 600; } .ev-g-rot.proj { fill: var(--whiskey); }
+@media (max-width: 900px) { .ev-meta { grid-template-columns: 90px 90px 1fr 50px; } .ev-meta-tx { grid-column: 1 / -1; } }
+.ev-g-rot.meta { fill: var(--taupe); font-weight: 400; }

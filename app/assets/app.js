@@ -7,13 +7,14 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-26a';
+  var BUILD = '2026-12-28a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
     inicio:    { rotulo: 'Início',             desc: 'Meta do mês e ritmo por dia útil, investimento e retorno, funil, evolução e comparativo.', ic: 'inicio' },
-    funil:     { rotulo: 'Funil',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial, e todos os funis lado a lado.', ic: 'funil' },
-    mkt:       { rotulo: 'Marketing',          desc: 'Equação da receita, custos, qualidade de funis e campanhas, ranking e ciclo, pelos leads que entraram no período.', ic: 'funil' },
+    funil:     { rotulo: 'Funis',              desc: 'Dia a dia, semanas e mês, do marketing ao comercial, e todos os funis lado a lado.', ic: 'funil' },
+    eventos:   { rotulo: 'Eventos de pico',    desc: 'Cada evento: captação, metas, funil do evento, pesquisa, canais e comparação entre eventos.', ic: 'evento' },
+    mkt:       { rotulo: 'Desempenho',         desc: 'Equação da receita, custos, qualidade de funis e campanhas, ranking e ciclo, pelos leads que entraram no período.', ic: 'grafico' },
     // Telas dos closers (doc 34). papeis: quem vê a tela (padrão: só gestor).
     closers:   { rotulo: 'Closers',            desc: 'Metas de cada closer no mês, ritmo atual e o que falta para bater.', ic: 'closers' },
     sdrs:      { rotulo: 'SDRs',               desc: 'Funil de cada SDR (leads, ligações, conversas e agendamentos), atividades no Pipedrive e reativação de base.', ic: 'closers' },
@@ -41,7 +42,18 @@
   // Eventos de pico em "Todos os funis": 'com' soma no total (padrão, doc 17 decisão 6), 'sem' tira do total.
   // O id vem da vw_negocios (pipeline de eventos de pico vira o funil 'eventos-de-pico').
   var FUNIL_EVENTOS = 'eventos-de-pico';
-  var eventosTotal = ler('cic-usa-eventos') === 'sem' ? 'sem' : 'com';
+  // 'so' = só eventos de pico (Japa, 28/12): o filtro de funil passa a listar só os eventos. Cada evento é um funil filho
+  // (funis.grupo = 'eventos-de-pico', tabela eventos, migration 0038, doc 49).
+  var eventosTotal = (function (v) { return v === 'sem' || v === 'so' ? v : 'com'; })(ler('cic-usa-eventos'));
+  function ehEvento(id) {
+    if (id === FUNIL_EVENTOS) return true;
+    for (var i = 0; i < funis.length; i++) if (funis[i].id === id) return funis[i].grupo === FUNIL_EVENTOS;
+    return false;
+  }
+  // Funil fica fora do "Todos os funis" pelo filtro de eventos de pico
+  function foraDoTotal(id) { return eventosTotal === 'sem' ? ehEvento(id) : eventosTotal === 'so' ? !ehEvento(id) : false; }
+  function modoEvento() { return eventosTotal === 'so' || (filtro.funil !== 'todos' && ehEvento(filtro.funil)); }
+  function rotuloTotal() { return eventosTotal === 'sem' ? 'Total (sem eventos de pico)' : eventosTotal === 'so' ? 'Total dos eventos de pico' : 'Total'; }
   var semanasFechadas = {};
 
   $('build-acesso').textContent = 'build ' + BUILD;
@@ -79,7 +91,7 @@
     return Math.ceil(((t - ini) / 86400000 + 1) / 7);
   }
   function nomeFunil(id) {
-    if (id === 'todos') return 'Todos os funis';
+    if (id === 'todos') return eventosTotal === 'so' ? 'Todos os eventos de pico' : 'Todos os funis';
     var f = funis.filter(function (x) { return x.id === id; })[0];
     return f ? f.nome : id;
   }
@@ -201,7 +213,7 @@
 
   function carregarBase() {
     return Promise.all([
-      sb.from('funis').select('id,nome,roda_trafego,ativo,ordem').order('ordem'),
+      sb.from('funis').select('id,nome,roda_trafego,ativo,ordem,grupo').order('ordem'),
       sb.from('cic_config').select('chave,valor')
     ]).then(function (rr) {
       if (rr[0].error) throw rr[0].error;
@@ -232,6 +244,7 @@
     else if (tela === 'closers') telaClosers();
     else if (tela === 'sdrs') telaSdrs();
     else if (tela === 'mkt') telaMkt();
+    else if (tela === 'eventos') telaEventos();
     else if (tela === 'calls') telaCalls();
     else if (window.CIC_PESSOAS && window.CIC_PESSOAS.tem(tela)) window.CIC_PESSOAS.abrir(tela, { sb: sb, painel: $('painel'), titulo: $('tela-titulo'), papel: papel, eu: eu });
     else telaQualidade();
@@ -257,7 +270,7 @@
       return cache[mes];
     });
   }
-  var ADITIVOS = ['verba', 'impressoes', 'cliques', 'page_views', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp', 'noshow'];
+  var ADITIVOS = ['verba', 'impressoes', 'cliques', 'page_views', 'optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp', 'noshow', 'pesquisa', 'ao_vivo', 'aplicacao', 'sinal'];
   function zerado() {
     var b = { pv_tem: false, vendas_pago: 0, fat_pago: 0 };
     ADITIVOS.forEach(function (k) { b[k] = 0; });
@@ -270,7 +283,7 @@
     linhas.forEach(function (r) {
       if (!set[r.dia]) return;
       if (funil !== 'todos' && r.funil_id !== funil) return;
-      if (funil === 'todos' && eventosTotal === 'sem' && r.funil_id === FUNIL_EVENTOS) return;
+      if (funil === 'todos' && foraDoTotal(r.funil_id)) return;
       var pago = r.tipo === 'trafego';
       if (pago) {
         b.verba += +r.verba || 0; b.impressoes += +r.impressoes || 0; b.cliques += +r.cliques || 0;
@@ -279,7 +292,7 @@
       }
       if (visao === 'trafego' && !pago) return;
       if (visao === 'organico' && pago) return;
-      ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp', 'noshow'].forEach(function (k) { b[k] += +r[k] || 0; });
+      ['optin', 'mql', 'sql', 'agendadas', 'realizadas', 'vendas', 'faturamento', 'cash', 'opp', 'noshow', 'pesquisa', 'ao_vivo', 'aplicacao', 'sinal'].forEach(function (k) { b[k] += +r[k] || 0; });
       if (r.noshow != null) b.noshow_tem = true;
       if (r.opp != null) b.opp_tem = true;
     });
@@ -296,6 +309,11 @@
     { rot: 'Page Views', tipo: 'midia', v: function (b) { return b.pv_tem ? int(b.page_views) : 'sem dado'; } },
     { sec: 'Funil' },
     { rot: 'Optin', v: function (b) { return int(b.optin); }, forte: true },
+    // Só com evento de pico no filtro (Japa, 28/12). Conta pelo campo "Sim" do Pipedrive, no dia em que virou Sim (doc 49).
+    { rot: 'Pesquisa respondida', ev: true, v: function (b) { return int(b.pesquisa); } },
+    { rot: 'Participou ao vivo', ev: true, v: function (b) { return int(b.ao_vivo); } },
+    { rot: 'Aplicação', ev: true, v: function (b) { return int(b.aplicacao); } },
+    { rot: 'Sinal pago', ev: true, v: function (b) { return int(b.sinal); } },
     { rot: 'MQL', v: function (b) { return int(b.mql); } },
     { rot: 'SQL', v: function (b) { return int(b.sql); } },
     { rot: 'Call Agendada', v: function (b) { return int(b.agendadas); } },
@@ -309,6 +327,10 @@
     { rot: 'CTR', tipo: 'midia', v: function (b) { return pct(div(b.cliques, b.impressoes)); } },
     { rot: 'Connect Rate', tipo: 'midia', v: function (b) { return b.pv_tem ? pct(div(b.page_views, b.cliques)) : 'sem dado'; } },
     { rot: 'Conversão da página', tipo: 'midia', v: function (b) { return b.pv_tem ? pct(div(b.optin, b.page_views)) : 'sem dado'; } },
+    { rot: 'Pesquisa / Optin', ev: true, v: function (b) { return pct(div(b.pesquisa, b.optin)); } },
+    { rot: 'Ao vivo / Optin', ev: true, v: function (b) { return pct(div(b.ao_vivo, b.optin)); } },
+    { rot: 'Aplicação / Ao vivo', ev: true, v: function (b) { return pct(div(b.aplicacao, b.ao_vivo)); } },
+    { rot: 'Sinal pago / Aplicação', ev: true, v: function (b) { return pct(div(b.sinal, b.aplicacao)); } },
     { rot: 'MQL / Optin', v: function (b) { return pct(div(b.mql, b.optin)); } },
     { rot: 'SQL / Optin', v: function (b) { return pct(div(b.sql, b.optin)); } },
     { rot: 'Agendamentos / MQL', v: function (b) { return pct(div(b.agendadas, b.mql)); } },
@@ -341,24 +363,30 @@
   }
   function rotuloMes(mes) { var p = mes.split('-'); return MESES[+p[1] - 1] + ' de ' + p[0]; }
   function seletorEventos(sempre) {
-    if ((!sempre && filtro.funil !== 'todos') || !funis.some(function (f) { return f.id === FUNIL_EVENTOS; })) return '';
+    if ((!sempre && filtro.funil !== 'todos' && !ehEvento(filtro.funil)) || !funis.some(function (f) { return ehEvento(f.id); })) return '';
     return '<label class="seletor">Eventos de pico <select id="f-eventos">' +
       '<option value="com"' + (eventosTotal === 'com' ? ' selected' : '') + '>Somar no total</option>' +
-      '<option value="sem"' + (eventosTotal === 'sem' ? ' selected' : '') + '>Tirar do total</option></select></label>';
+      '<option value="sem"' + (eventosTotal === 'sem' ? ' selected' : '') + '>Tirar do total</option>' +
+      '<option value="so"' + (eventosTotal === 'so' ? ' selected' : '') + '>Só eventos de pico</option></select></label>';
   }
   // Filtro de funil em ordem alfabética (Japa, 19/12). Os baldes técnicos (ordem >= 900: Sem origem,
   // Outras origens, Sem funil) não são funis de verdade e ficam no fim, na ordem do cadastro.
+  // Com "Só eventos de pico", lista só os eventos. O funil pai (negócio de evento sem evento cadastrado) é balde.
   function funisAZ() {
-    var reais = funis.filter(function (f) { return (+f.ordem || 0) < 900; });
-    var baldes = funis.filter(function (f) { return (+f.ordem || 0) >= 900; });
+    if (eventosTotal === 'so') return funis.filter(function (f) { return f.grupo === FUNIL_EVENTOS && f.id !== FUNIL_EVENTOS; });
+    var reais = funis.filter(function (f) { return (+f.ordem || 0) < 900 && f.id !== FUNIL_EVENTOS; });
+    var baldes = funis.filter(function (f) { return (+f.ordem || 0) >= 900 || f.id === FUNIL_EVENTOS; });
     reais = reais.slice().sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }); });
     return reais.concat(baldes);
+  }
+  function selectFunil() {
+    return '<label class="seletor">Funil <select id="f-funil"><option value="todos">' + (eventosTotal === 'so' ? 'Todos os eventos' : 'Todos os funis') + '</option>' +
+      funisAZ().map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
   }
   function selects(comFunil, eventosSempre) {
     var h = '<div class="filtros">';
     if (comFunil) {
-      h += '<label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
-        funisAZ().map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
+      h += selectFunil();
     }
     h += seletorEventos(eventosSempre || !comFunil);
     h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
@@ -369,7 +397,11 @@
   }
   function ligarSelects(render) {
     var fe = $('f-eventos');
-    if (fe) fe.addEventListener('change', function () { eventosTotal = fe.value; guardar('cic-usa-eventos', eventosTotal); render(); });
+    if (fe) fe.addEventListener('change', function () {
+      eventosTotal = fe.value; guardar('cic-usa-eventos', eventosTotal);
+      if (eventosTotal === 'so' && filtro.funil !== 'todos' && !ehEvento(filtro.funil)) { filtro.funil = 'todos'; guardar('cic-usa-filtro', JSON.stringify({ funil: filtro.funil, visao: filtro.visao })); }
+      render();
+    });
     ['f-funil', 'f-visao', 'f-mes'].forEach(function (id) {
       var el = $(id); if (!el) return;
       el.addEventListener('change', function () {
@@ -542,8 +574,7 @@
 
   function seletoresInicio() {
     var h = '<div class="filtros">';
-    h += '<label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
-      funisAZ().map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
+    h += selectFunil();
     h += seletorEventos();
     h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
       return '<option value="' + k + '"' + (filtro.visao === k ? ' selected' : '') + '>' + VISOES[k] + '</option>'; }).join('') + '</select></label>';
@@ -745,7 +776,7 @@
       // Investimento e retorno (era o destaque azul; desde 19/12 fica abaixo da meta, sem destaque).
       // Segue os filtros de funil, visão e período.
       var vv = variacao('verba', A.verba, B.verba);
-      var sub = esc(per.rotAtual) + (per.atual.length ? ' · ' + dm(per.atual[0]) + ' a ' + dm(per.atual[per.atual.length - 1]) + ' · ' + per.atual.length + ' dia' + (per.atual.length > 1 ? 's' : '') : '') + ' · ' + esc(nomeFunil(funil)) + (funil === 'todos' && eventosTotal === 'sem' ? ' (sem eventos de pico)' : '') + ' · ' + VISOES[visao];
+      var sub = esc(per.rotAtual) + (per.atual.length ? ' · ' + dm(per.atual[0]) + ' a ' + dm(per.atual[per.atual.length - 1]) + ' · ' + per.atual.length + ' dia' + (per.atual.length > 1 ? 's' : '') : '') + ' · ' + esc(nomeFunil(funil)) + (funil === 'todos' && eventosTotal === 'sem' ? ' (sem eventos de pico)' : funil === 'todos' && eventosTotal === 'so' ? ' (só eventos de pico)' : '') + ' · ' + VISOES[visao];
       var invKs = (semMidia ? [] : ['verba']).concat(['vendas', 'faturamento', 'cash']).concat(semMidia ? ['ticket'] : (visao === 'geral' ? ['roas', 'roas_geral', 'ticket'] : ['roas', 'ticket']));
       h += '<section class="bloco h-bloco h-invest"><header class="h-sec"><h2>' + (semMidia ? 'Resultado no período' : 'Investimento e retorno') + '</h2><p>' + sub + ' · variação contra ' + esc(per.rotAnt) + '</p></header><div class="h-inv-grade">' +
         invKs.map(function (k) {
@@ -773,7 +804,7 @@
       if (funil === 'todos') {
         var comDados = {};
         linhas.forEach(function (r) { if (per.atual.indexOf(r.dia) >= 0) comDados[r.funil_id] = 1; });
-        var lista = funis.filter(function (f) { return comDados[f.id] && !(eventosTotal === 'sem' && f.id === FUNIL_EVENTOS); }).map(function (f) { return { f: f, b: somar(linhas, per.atual, f.id, visao) }; })
+        var lista = funis.filter(function (f) { return comDados[f.id] && !(foraDoTotal(f.id)); }).map(function (f) { return { f: f, b: somar(linhas, per.atual, f.id, visao) }; })
           .filter(function (x) { return ADITIVOS.some(function (k) { return x.b[k]; }); })
           .sort(function (a, b) { return (b.b.optin - a.b.optin) || (b.b.vendas - a.b.vendas); });
         var maxL = Math.max.apply(null, lista.map(function (x) { return x.b.optin; }).concat([1]));
@@ -856,7 +887,7 @@
         s.dias.push(d);
       });
       var visao = filtro.visao, funil = filtro.funil;
-      var linhasVis = LINHAS.filter(function (l) { return !(visao === 'organico' && (l.tipo === 'midia' || l.tipo === 'custo')) && !(l.soGeral && visao !== 'geral'); });
+      var linhasVis = LINHAS.filter(function (l) { return !(visao === 'organico' && (l.tipo === 'midia' || l.tipo === 'custo')) && !(l.soGeral && visao !== 'geral') && !(l.ev && !modoEvento()); });
       // colunas: total do mês primeiro (Japa, 22/12); depois dias (se a semana estiver aberta) + total da semana
       var cols = [{ tipo: 'mes', dias: dias }];
       semanas.forEach(function (s) {
@@ -939,7 +970,7 @@
     ].filter(function (c) { return !(semCusto && c.custo) && !(c.soGeral && visao !== 'geral'); });
   }
   function linhasFunis(linhas, dias, visao) {
-    var lista = funis.filter(function (f) { return !(eventosTotal === 'sem' && f.id === FUNIL_EVENTOS); }).map(function (f, i) {
+    var lista = funis.filter(function (f) { return !(foraDoTotal(f.id)); }).map(function (f, i) {
       return { f: f, i: i, b: somar(linhas, dias, f.id, visao) };
     }).filter(function (x) { return ADITIVOS.some(function (k) { return +x.b[k]; }); });
     var col = ordemFunis.dir ? colunasFunis(visao).filter(function (c) { return c.k === ordemFunis.col; })[0] : null;
@@ -985,7 +1016,7 @@
       (lista.length
         ? '<div class="tabela-rolagem"><table class="tabela matriz visao-geral"><thead><tr><th>Funil</th>' + cabeca + '</tr></thead><tbody>' +
           lista.map(function (x) { return linhaHtml(x.f.nome, x.b, x.f.id, 'vg-linha' + (x.f.id === filtro.funil ? ' vg-atual' : '')); }).join('') +
-          linhaHtml(eventosTotal === 'sem' ? 'Total (sem eventos de pico)' : 'Total', total, null, 'vg-total') +
+          linhaHtml(rotuloTotal(), total, null, 'vg-total') +
           '</tbody></table></div>'
         : '<p class="painel-msg">Nenhum funil com números neste período.</p>') +
       '</section>';
@@ -2269,8 +2300,7 @@
   // Oportunidade = call realizada (o lead que o pré-vendas passou e o closer atendeu). 2º nível: % agendamento × show-up.
   // COC (custo da operação comercial) fica pendente até os custos do comercial serem cadastrados.
   function selectsMkt() {
-    var h = '<div class="filtros"><label class="seletor">Funil <select id="f-funil"><option value="todos">Todos os funis</option>' +
-      funisAZ().map(function (f) { return '<option value="' + esc(f.id) + '"' + (filtro.funil === f.id ? ' selected' : '') + '>' + esc(f.nome) + '</option>'; }).join('') + '</select></label>';
+    var h = '<div class="filtros">' + selectFunil();
     h += seletorEventos(false);
     h += '<label class="seletor">Visão <select id="f-visao">' + Object.keys(VISOES).map(function (k) {
       return '<option value="' + k + '"' + (filtro.visao === k ? ' selected' : '') + '>' + VISOES[k] + '</option>'; }).join('') + '</select></label>';
@@ -2288,7 +2318,7 @@
   function filtraLeads(rows) {
     return rows.filter(function (r) {
       if (filtro.funil !== 'todos' && r.funil_id !== filtro.funil) return false;
-      if (filtro.funil === 'todos' && eventosTotal === 'sem' && r.funil_id === FUNIL_EVENTOS) return false;
+      if (filtro.funil === 'todos' && foraDoTotal(r.funil_id)) return false;
       if (filtro.visao === 'trafego' && r.tipo !== 'trafego') return false;
       if (filtro.visao === 'organico' && r.tipo === 'trafego') return false;
       return true;
@@ -2298,7 +2328,7 @@
     if (filtro.visao === 'organico') return [];
     return rows.filter(function (v) {
       if (filtro.funil !== 'todos') return v.funil_id === filtro.funil;
-      return !(eventosTotal === 'sem' && v.funil_id === FUNIL_EVENTOS);
+      return !(foraDoTotal(v.funil_id));
     });
   }
   function mediana(arr) {
@@ -2459,7 +2489,7 @@
       var vc = {};
       verbaTodas.forEach(function (v) {
         if (filtro.funil !== 'todos' && v.funil_id !== filtro.funil && !cs[v.campanha]) return;
-        if (filtro.funil === 'todos' && eventosTotal === 'sem' && v.funil_id === FUNIL_EVENTOS) return;
+        if (filtro.funil === 'todos' && foraDoTotal(v.funil_id)) return;
         vc[v.campanha] = (vc[v.campanha] || 0) + (N(v.verba) || 0); nomeC[v.campanha] = v.campanha_nome; if (v.funil_id !== 'sem-funil') funC[v.campanha] = v.funil_id;
         if (!cs[v.campanha]) cs[v.campanha] = [];
       });
@@ -2524,6 +2554,152 @@
     });
     if (!al.length) return h + '<p class="mk-ok">Nenhuma métrica piorando 3 dias seguidos (CPL, custo por MQL e % MQL, até ' + esc(dm(fim)) + ').</p></section>';
     return h + al.map(function (a) { return '<div class="mk-alerta">' + a + '</div>'; }).join('') + '</section>';
+  }
+
+  // ---------- Eventos de pico (Japa, 28/12, doc 49) ----------
+  // Um evento por vez (tabela eventos). Base: os negócios do evento (evento_leads) e a verba das campanhas dele (evento_verba).
+  // Marcos (pesquisa, ao vivo, aplicação, sinal) contam pelo campo "Sim" do Pipedrive. Metas na tabela eventos (metas jsonb).
+  var evSel = { id: ler('cic-usa-evento'), aba: ler('cic-usa-evento-aba') || 'geral' };
+  var EV_ABAS = [['geral', 'Visão geral'], ['pesquisa', 'Pesquisa'], ['canais', 'Canais e campanhas'], ['comparar', 'Comparar eventos']];
+  var EV_INFOS_OK = false;
+  function infosEventos() {
+    if (EV_INFOS_OK) return; EV_INFOS_OK = true;
+    INFOS.evMetas = '<b>Metas do evento</b><p>Inscritos é a meta em número. As outras são taxas: pesquisa, ao vivo e MQL sobre os inscritos; aplicação sobre quem foi ao vivo; vendas sobre as aplicações.</p><p>A meta em número de cada linha sai da cadeia: com 400 inscritos, pesquisa = 60% × 400 = 240, ao vivo = 200, aplicação = 20% de 200 = 40, vendas = 25% de 40 = 10.</p><p>A barra mostra quanto do número já foi feito. Ao lado, a taxa real contra a taxa da meta.</p><p>Inscrito da meta é só quem entrou até o último dia de captação. Quem entrou depois (replay) aparece à parte.</p>';
+    INFOS.evCaptacao = '<b>Captação</b><p>Do primeiro dia de captação até o dia do evento (cadastro do evento).</p><p><b>Ritmo</b>: média de inscritos por dia nos últimos 7 dias completos (sem hoje). <b>Projeção</b>: inscritos de hoje + ritmo × dias que faltam. <b>Precisa por dia</b>: o que falta para a meta ÷ dias que faltam, contando hoje.</p><p><b>Investimento</b>: verba da Meta das campanhas ligadas ao evento (pelo mapa de campanhas ou pelo padrão do nome, ex.: gp2027).</p>';
+    INFOS.evFunil = '<b>Funil do evento</b><p>Pesquisa, ao vivo, aplicação e sinal pago contam quem está com o campo "Sim" no Pipedrive (Pesquisa Respondida, Participou do Evento, Aplicação Respondida, Sinal pago). As etapas não entram na conta.</p><p>MQL e SQL são a qualificação do negócio. Agendada, realizada e venda são do próprio negócio do evento.</p><p>As taxas comparam cada número com o da etapa anterior.</p>';
+  }
+  function eventoAtual() {
+    var hoje = hojeLocal(), lista = cfgEventos.slice();
+    if (evSel.id && lista.some(function (e) { return e.id === evSel.id; })) return lista.filter(function (e) { return e.id === evSel.id; })[0];
+    var capt = lista.filter(function (e) { return e.inicio_captacao <= hoje && hoje <= e.datas[e.datas.length - 1]; })[0];
+    return capt || lista.sort(function (a, b) { return a.inicio_captacao < b.inicio_captacao ? 1 : -1; })[0];
+  }
+  var cfgEventos = [];
+  function telaEventos() {
+    painelMsg('Carregando...');
+    infosEventos();
+    var pre = cfgEventos.length ? Promise.resolve() : sb.from('eventos').select('*').order('ordem').then(function (r) { if (r.error) throw r.error; cfgEventos = r.data || []; });
+    pre.then(function () {
+      var ev = eventoAtual();
+      if (!ev) { painelMsg('Nenhum evento cadastrado.'); return; }
+      return Promise.all([
+        sb.rpc('evento_leads', { p_evento: ev.id }).then(function (r) { if (r.error) throw r.error; return r.data || []; }),
+        sb.rpc('evento_verba', { p_evento: ev.id }).then(function (r) { if (r.error) throw r.error; return r.data || []; })
+      ]).then(function (res) {
+        var h = '<div class="painel-cabeca"><div class="filtros"><label class="seletor">Evento <select id="f-evento">' +
+          cfgEventos.slice().sort(function (a, b) { return a.inicio_captacao < b.inicio_captacao ? 1 : -1; }).map(function (e) {
+            return '<option value="' + esc(e.id) + '"' + (e.id === ev.id ? ' selected' : '') + '>' + esc(e.nome + ' · ' + e.datas.map(dm).join(' e ')) + '</option>'; }).join('') +
+          '</select></label></div><nav class="ev-abas">' + EV_ABAS.map(function (a) {
+            return '<button type="button" data-aba="' + a[0] + '" class="' + (evSel.aba === a[0] ? 'ativa' : '') + '">' + a[1] + '</button>'; }).join('') + '</nav></div>';
+        if (evSel.aba === 'geral') h += evVisaoGeral(ev, res[0], res[1]);
+        else h += '<section class="bloco"><p class="painel-msg">Em construção: próxima etapa (doc 49).</p></section>';
+        $('painel').innerHTML = h;
+        $('f-evento').addEventListener('change', function () { evSel.id = this.value; guardar('cic-usa-evento', evSel.id); telaEventos(); });
+        Array.prototype.forEach.call(document.querySelectorAll('.ev-abas button'), function (b) {
+          b.addEventListener('click', function () { evSel.aba = b.getAttribute('data-aba'); guardar('cic-usa-evento-aba', evSel.aba); telaEventos(); });
+        });
+      });
+    }).catch(painelErro);
+  }
+  function evTotais(L) {
+    var t = { L: L.length, capt: 0, pos: 0, pesq: 0, vivo: 0, apl: 0, sinal: 0, mql: 0, sql: 0, ag: 0, real: 0, V: 0, F: 0, C: 0, tempo: [] };
+    L.forEach(function (r) {
+      if (r.pos_evento) t.pos++; else t.capt++;
+      if (r.pesquisa_em) t.pesq++; if (r.ao_vivo_em) { t.vivo++; if (r.tempo_live != null) t.tempo.push(+r.tempo_live); }
+      if (r.aplicacao_em) t.apl++; if (r.sinal_em) t.sinal++;
+      if (r.mql) t.mql++; if (r.sql) t.sql++; if (r.agendado) t.ag++; if (r.realizado) t.real++;
+      if (r.venda) { t.V++; t.F += +r.valor || 0; t.C += +r.cash || 0; }
+    });
+    return t;
+  }
+  function evVisaoGeral(ev, L, verba) {
+    var hoje = hojeLocal(), t = evTotais(L), M = ev.metas || {}, ini = ev.inicio_captacao, fim = ev.fim_captacao;
+    var vt = verba.reduce(function (a, v) { return a + (+v.verba || 0); }, 0);
+    var nDias = diasEntre(ini, fim).length, ate = hoje < fim ? hoje : fim, diaN = hoje < ini ? 0 : diasEntre(ini, ate).length;
+    var emCapt = hoje >= ini && hoje <= fim, rest = emCapt ? diasEntre(hoje, fim).length : 0;
+    var porDia = {}; L.forEach(function (r) { porDia[r.dia] = (porDia[r.dia] || 0) + 1; });
+    // ritmo: média dos últimos 7 dias completos da captação (sem hoje, que ainda está correndo)
+    var ultCompleto = emCapt ? somaDia(hoje, -1) : ate, j0 = somaDia(ultCompleto, -6) < ini ? ini : somaDia(ultCompleto, -6);
+    var j7 = diasEntre(j0, ultCompleto), ritmo = j7.length ? j7.reduce(function (a, d) { return a + (porDia[d] || 0); }, 0) / j7.length : (porDia[hoje] || 0);
+    var projecao = emCapt ? Math.round(t.capt + ritmo * Math.max(0, rest - 1) + Math.max(0, ritmo - (porDia[hoje] || 0)) * (rest ? 1 : 0)) : t.capt;
+    var metaI = +M.inscritos || null, falta = metaI ? Math.max(0, metaI - t.capt) : null;
+    var status = hoje < ini ? 'Captação começa em ' + dm(ini)
+      : emCapt ? 'Captação: dia ' + diaN + ' de ' + nDias + (ev.datas[0] > fim ? '' : '') + ' · faltam ' + rest + ' dia' + (rest === 1 ? '' : 's') + ' (até ' + dm(fim) + ')'
+      : hoje <= ev.datas[ev.datas.length - 1] ? 'Captação encerrada · evento em ' + ev.datas.map(dm).join(' e ')
+      : 'Evento realizado em ' + ev.datas.map(dm).join(' e ') + ' · captação de ' + nDias + ' dias (' + dm(ini) + ' a ' + dm(fim) + ')';
+    var h = '<p class="periodo">' + esc(ev.tipo || 'Evento') + ' · ' + esc(ev.nome) + ' · ' + esc(status) + '</p>';
+    // captação e investimento
+    var k = function (rot, val, sub, cls) { return '<div class="kpi' + (cls ? ' ' + cls : '') + '"><div class="kpi-rotulo">' + rot + '</div><div class="kpi-valor">' + val + '</div><div class="kpi-sub">' + (sub || '') + '</div></div>'; };
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Captação e investimento</h2> ' + botaoInfo('evCaptacao', 'Como a captação é calculada') + '</header><div class="kpis">' +
+      k('Inscritos até ' + dm(fim), int(t.capt), metaI ? 'meta ' + int(metaI) + ' · ' + pct(t.capt / metaI) : '') +
+      (t.pos ? k('Depois da captação', int(t.pos), 'replay e entradas tardias') : '') +
+      (emCapt ? k('Ritmo', nf1.format(ritmo) + '/dia', 'média de ' + j7.length + ' dia' + (j7.length === 1 ? '' : 's') + ' · hoje: ' + int(porDia[hoje] || 0)) +
+        k('Projeção até ' + dm(fim), int(projecao), metaI ? (projecao >= metaI ? 'bate a meta' : 'faltariam ' + int(metaI - projecao)) : '', metaI ? (projecao >= metaI ? 'ev-bom' : 'ev-ruim') : '') +
+        (metaI ? k('Precisa por dia', falta ? nf1.format(falta / rest) : '0', falta ? 'para chegar a ' + int(metaI) : 'meta batida') : '') : '') +
+      k('Investimento', usd0(vt), verba.length ? int(uniq(verba.map(function (v) { return v.campanha; })).length) + ' campanha(s) da Meta' : 'sem verba ligada') +
+      k('CPL', vt ? usd(vt / t.L) : '-', 'verba ÷ inscritos') + k('Custo por MQL', vt && t.mql ? usd(vt / t.mql) : '-', int(t.mql) + ' MQL') +
+      (t.V ? k('ROAS', vt ? nf2.format(t.F / vt) + 'x' : '-', 'faturamento ÷ verba') : '') +
+      '</div>' + evGrafInscritos(ev, porDia, metaI, emCapt ? projecao : null) + '</section>';
+    // metas
+    var mI = metaI || 0, mPesq = mI * (M.pesquisa_inscritos || 0), mVivo = mI * (M.ao_vivo_inscritos || 0), mApl = mVivo * (M.aplicacao_ao_vivo || 0),
+        mMql = mI * (M.mql_inscritos || 0), mV = mApl * (M.vendas_aplicacao || 0);
+    var linha = function (rot, atual, meta, taxa, taxaMeta, base) {
+      var p = meta ? atual / meta : null, ok = p != null && p >= 1;
+      return '<div class="ev-meta"><div class="ev-meta-rot">' + rot + '</div><div class="ev-meta-num"><b>' + int(atual) + '</b> de ' + int(Math.round(meta)) + '</div>' +
+        '<div class="ev-meta-barra"><span class="' + (ok ? 'ok' : '') + '" style="width:' + Math.min(100, (p || 0) * 100).toFixed(1) + '%"></span></div>' +
+        '<div class="ev-meta-pct' + (ok ? ' ok' : '') + '">' + pct(p) + '</div>' +
+        '<div class="ev-meta-tx">' + (taxaMeta != null ? 'taxa <b class="' + (taxa != null && taxa >= taxaMeta ? 'bom' : 'ruim') + '">' + pct(taxa) + '</b> · meta ' + pct(taxaMeta) + ' ' + base : '') + '</div></div>';
+    };
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Metas</h2> ' + botaoInfo('evMetas', 'Como as metas funcionam') + '</header><div class="ev-metas">' +
+      linha('Inscritos', t.capt, mI, null, null, '') +
+      linha('Pesquisa', t.pesq, mPesq, div(t.pesq, t.L), M.pesquisa_inscritos, 'dos inscritos') +
+      linha('Ao vivo', t.vivo, mVivo, div(t.vivo, t.L), M.ao_vivo_inscritos, 'dos inscritos') +
+      linha('Aplicação', t.apl, mApl, div(t.apl, t.vivo), M.aplicacao_ao_vivo, 'de quem foi ao vivo') +
+      linha('MQL', t.mql, mMql, div(t.mql, t.L), M.mql_inscritos, 'dos inscritos') +
+      linha('Vendas', t.V, mV, div(t.V, t.apl), M.vendas_aplicacao, 'das aplicações') +
+      '</div></section>';
+    // funil completo
+    var c = function (rot, val, sub) { return '<div class="mk-fator"><span class="mk-rot">' + rot + '</span><span class="mk-val">' + val + '</span><span class="mk-sub">' + (sub || '') + '</span></div>'; };
+    var seta = function (tx, rot) { return '<span class="ev-seta"><b>' + pct(tx) + '</b><small>' + rot + '</small></span>'; };
+    var tm = mediana(t.tempo);
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Funil do evento</h2> ' + botaoInfo('evFunil', 'Como o funil do evento conta') + '</header>' +
+      '<div class="ev-fluxo-tit">Marketing</div><div class="mk-eq ev-fluxo">' +
+      c('Inscritos', int(t.L), t.pos ? int(t.capt) + ' na captação' : 'na captação') + seta(div(t.pesq, t.L), 'responderam') +
+      c('Pesquisa', int(t.pesq), 'respondida') + seta(div(t.vivo, t.L), 'dos inscritos foram ao vivo') +
+      c('Ao vivo', int(t.vivo), tm != null ? 'mediana ' + nf0.format(tm) + ' min na live' : pct(div(t.vivo, t.L)) + ' dos inscritos') + seta(div(t.apl, t.vivo), 'aplicaram') +
+      c('Aplicações', int(t.apl), '') + seta(div(t.sinal, t.apl), 'pagaram sinal') +
+      c('Sinal pago', int(t.sinal), '') + '</div>' +
+      '<div class="ev-fluxo-tit">Comercial</div><div class="mk-eq ev-fluxo">' +
+      c('MQL', int(t.mql), pct(div(t.mql, t.L)) + ' dos inscritos') + seta(div(t.sql, t.mql), 'viraram SQL') +
+      c('SQL', int(t.sql), '') + seta(div(t.ag, t.mql), 'dos MQL agendaram') +
+      c('Reuniões agendadas', int(t.ag), '') + seta(div(t.real, t.ag), 'show-up') +
+      c('Reuniões realizadas', int(t.real), '') + seta(div(t.V, t.real), 'conversão') +
+      c('Vendas', int(t.V), pct(div(t.V, t.apl)) + ' das aplicações') +
+      '<div class="mk-fator mk-res"><span class="mk-rot">Faturamento</span><span class="mk-val">' + usd0(t.F) + '</span><span class="mk-sub">cash ' + usd0(t.C) + (t.V ? ' · ticket ' + usd0(t.F / t.V) : '') + '</span></div>' +
+      '</div>' + (ev.datas.length > 1 ? '<p class="nota">Ao vivo por aula (só 1 dia, os 2 dias e qual dia): entra quando a presença de cada aula for gravada (etapa antes de ' + dm(ev.datas[0]) + ').</p>' : '') + '</section>';
+    return h;
+  }
+  function uniq(a) { var o = {}; a.forEach(function (x) { o[x] = 1; }); return Object.keys(o); }
+  // Inscritos acumulados na captação contra a linha da meta (reta do 0 até a meta no último dia) e a projeção
+  function evGrafInscritos(ev, porDia, meta, projecao) {
+    var ds = diasEntre(ev.inicio_captacao, ev.fim_captacao), hoje = hojeLocal();
+    if (ds.length < 2) return '';
+    var acc = 0, pts = [];
+    ds.forEach(function (d, i) { if (d <= hoje) { acc += porDia[d] || 0; pts.push([i, acc]); } });
+    var maxY = Math.max(meta || 0, acc, projecao || 0, 1) * 1.08, W = 900, H = 220, pl = 44, pr = 56, pt = 22, pb = 26;
+    var x = function (i) { return pl + i / (ds.length - 1) * (W - pl - pr); }, y = function (v) { return pt + (1 - v / maxY) * (H - pt - pb); };
+    var g = '<svg class="ev-graf" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Inscritos acumulados por dia">';
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (f) { var v = maxY / 1.08 * f; g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="ev-g-grade"/><text x="' + (pl - 6) + '" y="' + (y(v) + 4) + '" class="ev-g-eixo" text-anchor="end">' + nf0.format(v) + '</text>'; });
+    ds.forEach(function (d, i) { if (i % Math.ceil(ds.length / 10) === 0 || i === ds.length - 1) g += '<text x="' + x(i) + '" y="' + (H - 8) + '" class="ev-g-eixo" text-anchor="middle">' + dm(d) + '</text>'; });
+    ds.forEach(function (d, i) { var v = porDia[d] || 0; if (d <= hoje && v) { var bw = Math.max(2, (W - pl - pr) / ds.length * 0.6); g += '<rect x="' + (x(i) - bw / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + (y(0) - y(v)) + '" class="ev-g-barra"><title>' + dm(d) + ': ' + v + ' inscritos</title></rect>'; } });
+    if (meta) g += '<line x1="' + x(0) + '" y1="' + y(0) + '" x2="' + x(ds.length - 1) + '" y2="' + y(meta) + '" class="ev-g-meta"/><text x="' + (x(ds.length - 1) + 6) + '" y="' + (y(meta) + 4) + '" class="ev-g-rot meta">meta</text>';
+    if (pts.length) {
+      g += '<polyline points="' + pts.map(function (p) { return x(p[0]) + ',' + y(p[1]); }).join(' ') + '" class="ev-g-linha"/>';
+      var u = pts[pts.length - 1];
+      g += '<circle cx="' + x(u[0]) + '" cy="' + y(u[1]) + '" r="4" class="ev-g-ponto"/><text x="' + (x(u[0]) + 6) + '" y="' + (y(u[1]) - 6) + '" class="ev-g-rot">' + nf0.format(u[1]) + '</text>';
+      if (projecao != null && u[0] < ds.length - 1) g += '<line x1="' + x(u[0]) + '" y1="' + y(u[1]) + '" x2="' + x(ds.length - 1) + '" y2="' + y(projecao) + '" class="ev-g-proj"/><text x="' + (x(ds.length - 1) - 4) + '" y="' + (y(projecao) + 16) + '" class="ev-g-rot proj" text-anchor="end">projeção ' + nf0.format(projecao) + '</text>';
+    }
+    return '<div class="ev-graf-caixa"><div class="ev-graf-leg"><span><i class="l"></i>inscritos acumulados</span><span><i class="b"></i>inscritos no dia</span>' + (meta ? '<span><i class="m"></i>ritmo da meta</span>' : '') + (projecao != null ? '<span><i class="p"></i>projeção</span>' : '') + '</div>' + g + '</svg></div>';
   }
 
   // ---------- início ----------
