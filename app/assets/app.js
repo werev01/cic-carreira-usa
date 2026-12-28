@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-28b';
+  var BUILD = '2026-12-28c';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -2566,6 +2566,7 @@
     if (EV_INFOS_OK) return; EV_INFOS_OK = true;
     INFOS.evMetas = '<b>Metas do evento</b><p>Inscritos é a meta em número. As outras são taxas: pesquisa, ao vivo e MQL sobre os inscritos; aplicação sobre quem foi ao vivo; vendas sobre as aplicações.</p><p>A meta em número de cada linha sai da cadeia: com 400 inscritos, pesquisa = 60% × 400 = 240, ao vivo = 200, aplicação = 20% de 200 = 40, vendas = 25% de 40 = 10.</p><p>A barra mostra quanto do número já foi feito. Ao lado, a taxa real contra a taxa da meta.</p><p>Inscrito da meta é só quem entrou até o último dia de captação. Quem entrou depois (replay) aparece à parte.</p>';
     INFOS.evCaptacao = '<b>Captação</b><p>Do primeiro dia de captação até o dia do evento (cadastro do evento).</p><p><b>Ritmo</b>: média de inscritos por dia nos últimos 7 dias completos (sem hoje). <b>Projeção</b>: inscritos de hoje + ritmo × dias que faltam. <b>Precisa por dia</b>: o que falta para a meta ÷ dias que faltam, contando hoje.</p><p><b>Investimento</b>: verba da Meta das campanhas ligadas ao evento (pelo mapa de campanhas ou pelo padrão do nome, ex.: gp2027).</p>';
+ INFOS.evPesq = '<b>Aba Pesquisa</b><p>Cada bloco é uma pergunta: quantos marcaram cada resposta e quanto cada grupo converteu (MQL, foi ao vivo, aplicou, comprou).</p><p>Permissão de trabalho e nível de inglês vêm da inscrição e da pesquisa (vale a resposta mais recente). As outras perguntas são só de quem respondeu a pesquisa.</p><p>Verde: grupo com pelo menos 10 pessoas e taxa 50% acima da média da pergunta. Vermelho: 50% abaixo.</p><p>As colunas de ao vivo, aplicação e vendas aparecem depois do evento.</p>';
     INFOS.evFunil = '<b>Funil do evento</b><p>Pesquisa, ao vivo, aplicação e sinal pago contam quem está com o campo "Sim" no Pipedrive (Pesquisa Respondida, Participou do Evento, Aplicação Respondida, Sinal pago). As etapas não entram na conta.</p><p>MQL e SQL são a qualificação do negócio. Agendada, realizada e venda são do próprio negócio do evento.</p><p>As taxas comparam cada número com o da etapa anterior.</p>';
   }
   function eventoAtual() {
@@ -2592,6 +2593,7 @@
           '</select></label></div><nav class="ev-abas">' + EV_ABAS.map(function (a) {
             return '<button type="button" data-aba="' + a[0] + '" class="' + (evSel.aba === a[0] ? 'ativa' : '') + '">' + a[1] + '</button>'; }).join('') + '</nav></div>';
         if (evSel.aba === 'geral') h += evVisaoGeral(ev, res[0], res[1]);
+        else if (evSel.aba === 'pesquisa') h += evPesquisa(ev, res[0]);
         else h += '<section class="bloco"><p class="painel-msg">Em construção: próxima etapa (doc 49).</p></section>';
         $('painel').innerHTML = h;
         $('f-evento').addEventListener('change', function () { evSel.id = this.value; guardar('cic-usa-evento', evSel.id); telaEventos(); });
@@ -2678,6 +2680,54 @@
       '<div class="mk-fator mk-res"><span class="mk-rot">Faturamento</span><span class="mk-val">' + usd0(t.F) + '</span><span class="mk-sub">cash ' + usd0(t.C) + (t.V ? ' · ticket ' + usd0(t.F / t.V) : '') + '</span></div>' +
       '</div>' + (ev.datas.length > 1 ? '<p class="nota">Ao vivo por aula (só 1 dia, os 2 dias e qual dia): entra quando a presença de cada aula for gravada (etapa antes de ' + dm(ev.datas[0]) + ').</p>' : '') + '</section>';
     return h;
+  }
+  // Aba Pesquisa (doc 49): uma pergunta por bloco, com a distribuição das respostas e quanto cada resposta converte.
+  // Perguntas e textos das opções em cic_config.evento_pesquisa. Permissão e inglês vêm do popup e da pesquisa (vale a mais recente).
+  function evPesquisa(ev, L) {
+    var perguntas = cfg.evento_pesquisa || [], t = evTotais(L), houve = hojeLocal() > ev.datas[0] || t.vivo > 0;
+    var resp = L.filter(function (r) { return r.pesquisa_em; }), nao = L.filter(function (r) { return !r.pesquisa_em; });
+    var tx = function (rows, f) { return rows.length ? rows.filter(f).length / rows.length : null; };
+    var M = ev.metas || {};
+    var k = function (rot, val, sub, cls) { return '<div class="kpi' + (cls ? ' ' + cls : '') + '"><div class="kpi-rotulo">' + rot + '</div><div class="kpi-valor">' + val + '</div><div class="kpi-sub">' + (sub || '') + '</div></div>'; };
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Pesquisa</h2> ' + botaoInfo('evPesq', 'Como a aba Pesquisa conta') + '</header><div class="kpis">' +
+      k('Responderam', int(resp.length), pct(div(resp.length, t.L)) + ' dos inscritos' + (M.pesquisa_inscritos ? ' · meta ' + pct(M.pesquisa_inscritos) : ''), M.pesquisa_inscritos ? (div(resp.length, t.L) >= M.pesquisa_inscritos ? 'ev-bom' : 'ev-ruim') : '') +
+      k('MQL entre quem respondeu', pct(tx(resp, function (r) { return r.mql; })), 'quem não respondeu: ' + pct(tx(nao, function (r) { return r.mql; })));
+    if (houve) h += k('Foram ao vivo', pct(tx(resp, function (r) { return r.ao_vivo_em; })), 'quem não respondeu: ' + pct(tx(nao, function (r) { return r.ao_vivo_em; }))) +
+      k('Aplicaram', pct(tx(resp, function (r) { return r.aplicacao_em; })), 'quem não respondeu: ' + pct(tx(nao, function (r) { return r.aplicacao_em; }))) +
+      k('Compraram', pct(tx(resp, function (r) { return r.venda; })), 'quem não respondeu: ' + pct(tx(nao, function (r) { return r.venda; })));
+    h += '</div></section><div class="ev-perguntas">';
+    perguntas.forEach(function (p) {
+      var base = L.filter(function (r) { return r[p.chave] && (p.base !== 'pesquisa' || r.pesquisa_em); });
+      // p.grupos junta opções parecidas (inscrição, pesquisa e aplicação usam opções diferentes para a mesma coisa)
+      var deGrupo = {}; Object.keys(p.grupos || {}).forEach(function (g) { p.grupos[g].forEach(function (id) { deGrupo[String(id)] = g; }); });
+      var rotulo = function (id) { return deGrupo[String(id)] || (p.opcoes || {})[id] || ('opção ' + id); };
+      var grupos = {};
+      base.forEach(function (r) { var g = rotulo(r[p.chave]); (grupos[g] = grupos[g] || []).push(r); });
+      var semApl = houve && p.circular;   // a aplicação também grava esta resposta: a coluna Aplicou seria circular
+      var itens = Object.keys(grupos).map(function (g) { return { id: g, n: g, rows: grupos[g] }; })
+        .sort(function (a, b) { return b.rows.length - a.rows.length; });
+      var max = itens.length ? itens[0].rows.length : 1;
+      var medApl = tx(base, function (r) { return r.aplicacao_em; }), medV = tx(base, function (r) { return r.venda; }), medMql = tx(base, function (r) { return r.mql; });
+      h += '<section class="bloco ev-pergunta"><header class="vg-cabeca"><h2>' + esc(p.titulo) + '</h2><span class="ev-base">' + int(base.length) + ' respostas' + (p.base === 'pesquisa' ? ' (pesquisa)' : ' (inscrição e pesquisa)') + '</span></header>';
+      if (!itens.length) { h += '<p class="nota">Ninguém respondeu ainda.</p></section>'; return; }
+      h += '<table class="tabela c-tabela ev-resp"><thead><tr><th>Resposta</th><th class="ev-col-barra"></th><th>Leads</th><th>MQL</th>' + (houve ? '<th>Ao vivo</th>' + (semApl ? '' : '<th>Aplicou</th>') + '<th>Vendas</th>' : '') + '</tr></thead><tbody>' +
+        itens.map(function (it) {
+          var n = it.rows.length, mq = tx(it.rows, function (r) { return r.mql; }), vi = tx(it.rows, function (r) { return r.ao_vivo_em; }), ap = tx(it.rows, function (r) { return r.aplicacao_em; }), vd = it.rows.filter(function (r) { return r.venda; }).length;
+          var cor = function (v, m) { return n >= 10 && v != null && m ? (v >= m * 1.5 ? ' class="ev-alto"' : v <= m * 0.5 ? ' class="ev-baixo"' : '') : ''; };
+          return '<tr><th>' + esc(it.n) + '</th><td class="ev-col-barra"><span class="ev-rbarra"><span style="width:' + (n / max * 100).toFixed(1) + '%"></span></span></td>' +
+            '<td>' + int(n) + '<span class="vg-tx">' + pct(n / base.length) + '</span></td><td' + cor(mq, medMql) + '>' + pct(mq) + '</td>' +
+            (houve ? '<td>' + pct(vi) + '</td>' + (semApl ? '' : '<td' + cor(ap, medApl) + '>' + pct(ap) + '</td>') + '<td' + cor(vd / n, medV) + '>' + int(vd) + (vd ? '<span class="vg-tx">' + pct(vd / n) + '</span>' : '') + '</td>' : '') + '</tr>';
+        }).join('') + '</tbody></table>';
+      // destaque: a resposta (com pelo menos 10 pessoas) que mais aplica ou compra contra a média da pergunta
+      if (semApl) h += '<p class="nota">Sem a coluna Aplicou: a aplicação também grava esta resposta, então a comparação seria circular.</p>';
+      if (houve && !semApl) {
+        var cands = itens.filter(function (it) { return it.rows.length >= 10; });
+        var melhor = cands.map(function (it) { return { it: it, v: tx(it.rows, function (r) { return r.aplicacao_em; }) }; }).sort(function (a, b) { return b.v - a.v; })[0];
+        if (melhor && medApl && melhor.v >= medApl * 1.3) h += '<p class="ev-insight">Quem marcou <b>' + esc(melhor.it.n) + '</b> aplicou ' + nf1.format(melhor.v / medApl) + 'x mais que a média da pergunta (' + pct(melhor.v) + ' contra ' + pct(medApl) + ').</p>';
+      }
+      h += '</section>';
+    });
+    return h + '</div>';
   }
   function uniq(a) { var o = {}; a.forEach(function (x) { o[x] = 1; }); return Object.keys(o); }
   // Inscritos acumulados na captação contra a linha da meta (reta do 0 até a meta no último dia) e a projeção
