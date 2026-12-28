@@ -1,4 +1,4 @@
-# 49 · Eventos de pico (tela e base) V1.2
+# 49 · Eventos de pico (tela e base) V1.3
 
 Pedido do Japa em 28/12. Tela exclusiva de análise dos eventos de pico, quebra dos eventos em todas as telas e ajustes em Funis e Desempenho. Este doc registra o que foi ou não implementado.
 
@@ -12,6 +12,11 @@ Pedido do Japa em 28/12. Tela exclusiva de análise dos eventos de pico, quebra 
 - Carga de MQL gravada: 299 negócios (82 do Grande Plano e 217 do Boom de Janeiro).
 - MQL passa a contar só quem é MQL hoje.
 - A carga conta o MQL na data da inscrição.
+
+**V1.3 (28/12, 15h45):**
+- Aba Canais e campanhas pronta (build 2026-12-28d).
+- De-para de canal validado pelo Japa e guardado em `cic_config.evento_canais`.
+- `evento_verba` passa a trazer o conjunto de anúncios (migration 0042).
 
 ## Decisões (Japa, 28/12)
 
@@ -85,7 +90,7 @@ Conferência de 28/12, depois da carga:
 
 ## Telas
 
-Build 2026-12-28a: base, renomes e Visão geral. 2026-12-28b: menu. 2026-12-28c: Pesquisa.
+Build 2026-12-28a: base, renomes e Visão geral. 2026-12-28b: menu. 2026-12-28c: Pesquisa. 2026-12-28d: Canais e campanhas.
 
 - **Menu:** Início, Desempenho, Funis, Eventos de pico, Closers...
 - **Funil → Funis.** **Marketing → Desempenho**, com ícone de gráfico.
@@ -106,7 +111,46 @@ Build 2026-12-28a: base, renomes e Visão geral. 2026-12-28b: menu. 2026-12-28c:
     - Verde ou vermelho quando um grupo de 10 ou mais pessoas fica 50% acima ou abaixo da média da pergunta.
     - Destaque da resposta que mais aplicou.
     - Ao vivo, aplicação e vendas só aparecem depois do evento.
-  - Canais e campanhas, Comparar eventos: **ainda não feitas**.
+  - **Canais e campanhas (pronta):**
+    - Topo: inscritos pagos e orgânicos, % MQL do tráfego contra o orgânico, custo por MQL do tráfego e quantos chegaram sem UTM.
+    - Insights automáticos em duas cores: **Corrigir** (vermelho) e **Acelerar** (verde). Regras abaixo.
+    - Por canal: leads (com % do total), MQL, pesquisa, ao vivo e aplicou (depois do evento), vendas, faturamento e, durante a captação, os últimos 7 dias contra os 7 anteriores. Abaixo de cada canal, até 6 linhas de detalhe.
+    - Tráfego pago por campanha e por conjunto: verba, leads, CPL, MQL, custo por MQL, vendas e ROAS, com selo (verde até 80% do custo médio por MQL, vermelho a partir de 125% ou sem MQL).
+    - Por anúncio (utm_content): leads, MQL, pesquisa, aplicou e vendas, sem verba, porque a Meta grava custo só por campanha e conjunto.
+  - Comparar eventos: **ainda não feita**.
+
+### De-para de canal (cic_config.evento_canais)
+
+Regras em ordem; vale a primeira que bater. Serve de template: outra operação troca só a config.
+
+| Canal | Como reconhece |
+|---|---|
+| Meta Ads | lead de campanha com verba (tipo tráfego) ou utm_medium paid/cpc |
+| WhatsApp comercial | utm_source whatsapp e utm_content começando com sdr_, ou utm_term comercial |
+| WhatsApp grupo | utm_source whatsapp e utm_medium grupo |
+| WhatsApp disparo | utm_source whatsapp e utm_medium lista-transmissao, disparo_api ou disparo |
+| WhatsApp (outros) | qualquer outro utm_source whatsapp |
+| E-mail | utm_source email, activecampaign ou monday (ou medium email) |
+| Instagram orgânico | utm_source instagram ou ig |
+| YouTube, Facebook orgânico, TikTok, LinkedIn, Parceria, Replay | pelo utm_source |
+| Sem UTM | sem utm_source e sem utm_campaign |
+| Outros | o resto |
+
+Detalhe do canal: o utm_medium quando ele diz algo (bio, stories, direct) e senão o utm_content sem a data do fim (stories_2312 vira stories). No Meta Ads o detalhe fica nas tabelas de tráfego.
+
+Casamento da verba: utm_campaign com a campanha da Meta pelo nome; se a Meta tiver prefixo novo (LMTGP2027_... na Meta, GP2027_... na UTM), casa pelo fim do nome. utm_term com o conjunto. Conjunto com o mesmo nome em duas campanhas soma numa linha.
+
+### Regras dos insights
+
+- **Corrigir rastreio:** 8% ou mais dos inscritos sem UTM.
+- **Campanha ou conjunto sem MQL:** gastou US$ 50 (conjunto US$ 30) e trouxe 5 inscritos ou mais sem MQL.
+- **Campanha ou conjunto caro:** 10 leads ou mais e custo por MQL 50% acima da média do tráfego.
+- **Campanha barata (acelerar):** custo por MQL 30% abaixo da média; conjunto, 40% abaixo.
+- **Canal orgânico promissor (acelerar):** 10 leads ou mais, MQL 30% acima da média e menos de 25% dos inscritos.
+- **Canal com volume sem qualidade:** 15 leads ou mais e MQL 40% abaixo da média.
+- **Canal desacelerando:** durante a captação, últimos 7 dias 40% abaixo dos 7 anteriores (com 10 ou mais no período anterior).
+- **Anúncio:** 10 leads ou mais e nenhum MQL, ou MQL abaixo da metade do tráfego (corrigir); 15 leads ou mais e MQL 30% acima do tráfego (acelerar).
+- **Depois do evento:** o canal que mais aplicou, para começar por ele no próximo.
 
 ## MQL dos eventos (implementado em 28/12)
 
@@ -139,6 +183,5 @@ Fluxo **[USA] Util · MQL dos eventos (carga 28/12)** (UZ4VWbrmQ7sWOCMd, pasta c
 
 1. Conferir a primeira inscrição nova que passar pelo fluxo novo (MQL ou LEAD certo, sem aviso no Slack).
 2. **Presença por aula** do Grande Plano: os fluxos do Zoom gravam o dia de cada presença no Supabase. Precisa ficar pronto antes de 18/01.
-3. **Aba Canais e campanhas:** de-para de canal (validar com o Japa), leads, MQL, vendas e custos por canal; campanha e anúncio no tráfego; insights por regra.
-4. **Aba Comparar eventos:** dezembro e janeiro no mesmo dia de captação e parecer do Boom de Janeiro.
-5. Mapear no fluxo de aplicação o Typebot de aplicação do Grande Plano quando ele existir (hoje só o do Boom está no mapa `APLICACOES`).
+3. **Aba Comparar eventos:** dezembro e janeiro no mesmo dia de captação e parecer do Boom de Janeiro.
+4. Mapear no fluxo de aplicação o Typebot de aplicação do Grande Plano quando ele existir (hoje só o do Boom está no mapa `APLICACOES`).
