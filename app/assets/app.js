@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-28e';
+  var BUILD = '2026-12-28f';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -21,6 +21,8 @@
     calls:     { rotulo: 'Análise de Call',              desc: 'Cada call de closer avaliada pela rubrica: nota, pontos fortes e fracos, objeções e o que treinar.', ic: 'alvo' },
     qualidade: { rotulo: 'Qualidade dos dados', desc: 'O que precisa ser corrigido no Pipedrive ou na Meta para os números ficarem certos.', ic: 'qualidade' }
   };
+  // Roleplay com IA (doc 47): registrada por assets/roleplay.js
+  if (window.CIC_ROLEPLAY) window.CIC_ROLEPLAY.telas(TELAS);
   // Pilar Pessoas (Daily, Weekly, 1:1, RCF e Visão do colaborador): telas novas, só do gestor, registradas por assets/pessoas.js
   if (window.CIC_PESSOAS) window.CIC_PESSOAS.telas(TELAS);
   function rotTela(k) { return papel !== 'gestor' && TELAS[k].rotuloColab ? TELAS[k].rotuloColab : TELAS[k].rotulo; }
@@ -183,7 +185,7 @@
       sb.auth.getSession().then(function (s) { entrar(s.data.session); });
     });
   });
-  function sair() { sb.auth.signOut().then(function () { cache = {}; tudo = null; homeExtra = null; usuario = null; papel = 'gestor'; eu = { closer: null, sdr: null }; if (window.CIC_PESSOAS && window.CIC_PESSOAS.limpar) window.CIC_PESSOAS.limpar(); mostrarAcesso('v-login'); }); }
+  function sair() { sb.auth.signOut().then(function () { cache = {}; tudo = null; homeExtra = null; usuario = null; papel = 'gestor'; eu = { closer: null, sdr: null }; if (window.CIC_PESSOAS && window.CIC_PESSOAS.limpar) window.CIC_PESSOAS.limpar(); if (window.CIC_ROLEPLAY) window.CIC_ROLEPLAY.limpar(); mostrarAcesso('v-login'); }); }
   $('btn-sair').addEventListener('click', sair);
   $('sair-sem-acesso').addEventListener('click', sair);
 
@@ -271,6 +273,7 @@
     else if (tela === 'mkt') telaMkt();
     else if (tela === 'eventos') telaEventos();
     else if (tela === 'calls') telaCalls();
+    else if (window.CIC_ROLEPLAY && window.CIC_ROLEPLAY.tem(tela)) window.CIC_ROLEPLAY.abrir(tela, { sb: sb, painel: $('painel'), papel: papel, eu: eu });
     else if (window.CIC_PESSOAS && window.CIC_PESSOAS.tem(tela)) window.CIC_PESSOAS.abrir(tela, { sb: sb, painel: $('painel'), titulo: $('tela-titulo'), papel: papel, eu: eu });
     else telaQualidade();
   }
