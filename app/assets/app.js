@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-28d';
+  var BUILD = '2026-12-28e';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -63,6 +63,31 @@
 
   // ---------- utilidades ----------
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // Dica flutuante: qualquer elemento com data-tip (HTML já escapado) mostra o detalhe ao passar o mouse.
+  (function () {
+    var tip = null;
+    document.addEventListener('mouseover', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (!el) { if (tip) tip.style.display = 'none'; return; }
+      if (!tip) { tip = document.createElement('div'); tip.className = 'cic-tip'; document.body.appendChild(tip); }
+      tip.innerHTML = el.getAttribute('data-tip'); tip.style.display = 'block';
+    });
+    document.addEventListener('mousemove', function (e) {
+      if (!tip || tip.style.display !== 'block') return;
+      var x = e.clientX + 14, y = e.clientY + 16;
+      if (x + tip.offsetWidth > window.innerWidth - 8) x = e.clientX - tip.offsetWidth - 14;
+      if (y + tip.offsetHeight > window.innerHeight - 8) y = e.clientY - tip.offsetHeight - 12;
+      tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    });
+  })();
+  // Linhas que abrem e fecham: clique em [data-abre="x"] mostra ou esconde as linhas [data-de="x"].
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-abre]') : null;
+    if (!el) return;
+    var id = el.getAttribute('data-abre'), aberto = !el.classList.contains('aberto');
+    el.classList.toggle('aberto', aberto);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-de="' + id + '"]'), function (r) { r.classList.toggle('mostra', aberto); });
+  });
   function icone(nome) {
     var miolo = (window.CIC_ICONES || {})[nome] || '';
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + miolo + '</svg>';
@@ -2564,9 +2589,10 @@
   var EV_INFOS_OK = false;
   function infosEventos() {
     if (EV_INFOS_OK) return; EV_INFOS_OK = true;
-    INFOS.evMetas = '<b>Metas do evento</b><p>Inscritos é a meta em número. As outras são taxas: pesquisa, ao vivo e MQL sobre os inscritos; aplicação sobre quem foi ao vivo; vendas sobre as aplicações.</p><p>A meta em número de cada linha sai da cadeia: com 400 inscritos, pesquisa = 60% × 400 = 240, ao vivo = 200, aplicação = 20% de 200 = 40, vendas = 25% de 40 = 10.</p><p>A barra mostra quanto do número já foi feito. Ao lado, a taxa real contra a taxa da meta.</p><p>Inscrito da meta é só quem entrou até o último dia de captação. Quem entrou depois (replay) aparece à parte.</p>';
+    INFOS.evMetas = '<b>Metas do evento</b><p>Inscritos é a meta em número. As outras são taxas: pesquisa, ao vivo e MQL sobre os inscritos; aplicação sobre quem foi ao vivo; vendas sobre as aplicações.</p><p>A meta em número de cada linha sai da cadeia: com 400 inscritos, pesquisa = 60% × 400 = 240, ao vivo = 200, aplicação = 20% de 200 = 40, vendas = 25% de 40 = 10.</p><p>A barra mostra quanto do número já foi feito. A última coluna é a <b>conversão de hoje</b>: quantos dos inscritos até agora já fizeram a etapa (ex.: 5 pesquisas em 127 inscritos = 3,9%), contra a conversão que a meta pede (60%). Verde quando a conversão já está no ritmo da meta, mesmo que o número ainda esteja longe porque a captação não acabou.</p><p>Inscrito da meta é só quem entrou até o último dia de captação. Quem entrou depois (replay) aparece à parte.</p>';
     INFOS.evCaptacao = '<b>Captação</b><p>Do primeiro dia de captação até o dia do evento (cadastro do evento).</p><p><b>Ritmo</b>: média de inscritos por dia nos últimos 7 dias completos (sem hoje). <b>Projeção</b>: inscritos de hoje + ritmo × dias que faltam. <b>Precisa por dia</b>: o que falta para a meta ÷ dias que faltam, contando hoje.</p><p><b>Investimento</b>: verba da Meta das campanhas ligadas ao evento (pelo mapa de campanhas ou pelo padrão do nome, ex.: gp2027).</p>';
     INFOS.evCanais = '<b>Canais e campanhas</b><p>O canal sai das UTMs de cada inscrito, por regras em ordem (cic_config.evento_canais): campanha da Meta com verba ou utm_medium=paid é Meta Ads; utm_source whatsapp com grupo, disparo ou sdr_ vira o WhatsApp de cada tipo; e-mail, Instagram, YouTube, Facebook, TikTok, LinkedIn, parceria e replay pelo utm_source; sem source e sem campanha é Sem UTM.</p><p>O detalhe do canal é o utm_medium quando ele diz algo (bio, stories, direct) e senão o utm_content, sem a data no fim.</p><p><b>Corrigir / Acelerar</b>: regras automáticas. Campanha com custo por MQL 50% acima da média do tráfego ou sem MQL; canal com MQL bem acima ou abaixo da média; canal que desacelerou na última semana; anúncio com 10 inscritos ou mais e nenhum MQL.</p><p>Selo do tráfego: custo por MQL contra a média (verde até 80%, vermelho a partir de 125% ou sem MQL).</p>';
+    INFOS.evCmp = '<b>Comparar eventos</b><p>Os dois eventos ficam lado a lado no mesmo ponto da captação: dia 1 é o primeiro dia de captação de cada um. Em "Dias até o evento", o ponto 0 é o dia da primeira aula e os números contam os dias que faltavam.</p><p>Para o evento em andamento, o ponto é o último dia completo (ontem). A coluna final mostra onde o outro evento terminou a captação.</p><p>Os cards trazem a leitura: captação à frente ou atrás, qualidade (MQL), custo, pesquisa e a projeção do final pelo formato da curva do outro evento.</p><p>O parecer escrito de cada evento fica em cic_config.evento_parecer.</p>';
  INFOS.evPesq = '<b>Aba Pesquisa</b><p>Cada bloco é uma pergunta: quantos marcaram cada resposta e quanto cada grupo converteu (MQL, foi ao vivo, aplicou, comprou).</p><p>Permissão de trabalho e nível de inglês vêm da inscrição e da pesquisa (vale a resposta mais recente). As outras perguntas são só de quem respondeu a pesquisa.</p><p>Verde: grupo com pelo menos 10 pessoas e taxa 50% acima da média da pergunta. Vermelho: 50% abaixo.</p><p>As colunas de ao vivo, aplicação e vendas aparecem depois do evento.</p>';
     INFOS.evFunil = '<b>Funil do evento</b><p>Pesquisa, ao vivo, aplicação e sinal pago contam quem está com o campo "Sim" no Pipedrive (Pesquisa Respondida, Participou do Evento, Aplicação Respondida, Sinal pago). As etapas não entram na conta.</p><p>MQL e SQL são a qualificação do negócio. Agendada, realizada e venda são do próprio negócio do evento.</p><p>As taxas comparam cada número com o da etapa anterior.</p>';
   }
@@ -2584,10 +2610,16 @@
     pre.then(function () {
       var ev = eventoAtual();
       if (!ev) { painelMsg('Nenhum evento cadastrado.'); return; }
-      return Promise.all([
-        sb.rpc('evento_leads', { p_evento: ev.id }).then(function (r) { if (r.error) throw r.error; return r.data || []; }),
-        sb.rpc('evento_verba', { p_evento: ev.id }).then(function (r) { if (r.error) throw r.error; return r.data || []; })
-      ]).then(function (res) {
+      var ids = evSel.aba === 'comparar' ? cfgEventos.map(function (e) { return e.id; }) : [ev.id];
+      var carga = function (id) {
+        return Promise.all([
+          sb.rpc('evento_leads', { p_evento: id }).then(function (r) { if (r.error) throw r.error; return r.data || []; }),
+          sb.rpc('evento_verba', { p_evento: id }).then(function (r) { if (r.error) throw r.error; return r.data || []; })
+        ]);
+      };
+      return Promise.all(ids.map(carga)).then(function (todos) {
+        var porEv = {}; ids.forEach(function (id, i) { porEv[id] = { L: todos[i][0], verba: todos[i][1] }; });
+        var res = todos[ids.indexOf(ev.id)];
         var h = '<div class="painel-cabeca"><div class="filtros"><label class="seletor">Evento <select id="f-evento">' +
           cfgEventos.slice().sort(function (a, b) { return a.inicio_captacao < b.inicio_captacao ? 1 : -1; }).map(function (e) {
             return '<option value="' + esc(e.id) + '"' + (e.id === ev.id ? ' selected' : '') + '>' + esc(e.nome + ' · ' + e.datas.map(dm).join(' e ')) + '</option>'; }).join('') +
@@ -2596,9 +2628,12 @@
         if (evSel.aba === 'geral') h += evVisaoGeral(ev, res[0], res[1]);
         else if (evSel.aba === 'pesquisa') h += evPesquisa(ev, res[0]);
         else if (evSel.aba === 'canais') h += evCanais(ev, res[0], res[1]);
-        else h += '<section class="bloco"><p class="painel-msg">Em construção: próxima etapa (doc 49).</p></section>';
+        else if (evSel.aba === 'comparar') h += evComparar(ev, porEv);
+        else h += '<section class="bloco"><p class="painel-msg">Aba não encontrada.</p></section>';
         $('painel').innerHTML = h;
         $('f-evento').addEventListener('change', function () { evSel.id = this.value; guardar('cic-usa-evento', evSel.id); telaEventos(); });
+        if ($('f-evento-cmp')) $('f-evento-cmp').addEventListener('change', function () { evCmp.com = this.value; guardar('cic-usa-evento-cmp', evCmp.com); telaEventos(); });
+        if ($('f-evento-alinhar')) $('f-evento-alinhar').addEventListener('change', function () { evCmp.alinhar = this.value; guardar('cic-usa-evento-alinhar', evCmp.alinhar); telaEventos(); });
         Array.prototype.forEach.call(document.querySelectorAll('.ev-abas button'), function (b) {
           b.addEventListener('click', function () { evSel.aba = b.getAttribute('data-aba'); guardar('cic-usa-evento-aba', evSel.aba); telaEventos(); });
         });
@@ -2652,9 +2687,10 @@
       return '<div class="ev-meta"><div class="ev-meta-rot">' + rot + '</div><div class="ev-meta-num"><b>' + int(atual) + '</b> de ' + int(Math.round(meta)) + '</div>' +
         '<div class="ev-meta-barra"><span class="' + (ok ? 'ok' : '') + '" style="width:' + Math.min(100, (p || 0) * 100).toFixed(1) + '%"></span></div>' +
         '<div class="ev-meta-pct' + (ok ? ' ok' : '') + '">' + pct(p) + '</div>' +
-        '<div class="ev-meta-tx">' + (taxaMeta != null ? 'taxa <b class="' + (taxa != null && taxa >= taxaMeta ? 'bom' : 'ruim') + '">' + pct(taxa) + '</b> · meta ' + pct(taxaMeta) + ' ' + base : '') + '</div></div>';
+        '<div class="ev-meta-tx">' + (taxaMeta != null ? (taxa == null ? '<span class="ev-meta-ainda">ainda sem base</span>' : '<b class="' + (taxa >= taxaMeta ? 'bom' : 'ruim') + '">' + pct(taxa) + '</b> ' + base) + '<span class="ev-meta-alvo">meta ' + pct(taxaMeta) + '</span>' : '') + '</div></div>';
     };
     h += '<section class="bloco"><header class="vg-cabeca"><h2>Metas</h2> ' + botaoInfo('evMetas', 'Como as metas funcionam') + '</header><div class="ev-metas">' +
+      '<div class="ev-meta ev-meta-cab"><div>Etapa</div><div>Feito / meta</div><div>Quanto da meta já foi feito</div><div></div><div>Conversão hoje (contra a conversão da meta)</div></div>' +
       linha('Inscritos', t.capt, mI, null, null, '') +
       linha('Pesquisa', t.pesq, mPesq, div(t.pesq, t.L), M.pesquisa_inscritos, 'dos inscritos') +
       linha('Ao vivo', t.vivo, mVivo, div(t.vivo, t.L), M.ao_vivo_inscritos, 'dos inscritos') +
@@ -2684,46 +2720,119 @@
     return h;
   }
   // Aba Pesquisa (doc 49): uma pergunta por bloco, com a distribuição das respostas e quanto cada resposta converte.
-  // Perguntas e textos das opções em cic_config.evento_pesquisa. Permissão e inglês vêm do popup e da pesquisa (vale a mais recente).
+  // Perguntas, textos e tipo de gráfico (grafico: barras, colunas ou rosca) em cic_config.evento_pesquisa.
+  // MQL fica dentro da barra (parte escura); o detalhe com números aparece ao passar o mouse.
+  var EV_CORES = ['#844420', '#8e6e59', '#1f2b38', '#c08a5c', '#5b6672', '#d8c3b0', '#4f6b4a', '#a9a29b'];
+  function evTip(linhas) { return ' data-tip="' + esc(linhas.join('<br>')) + '"'; }
+  function evTipResp(it, base, houve, semApl) {
+    var n = it.rows.length, q = function (f) { return it.rows.filter(f).length; };
+    var mq = q(function (r) { return r.mql; }), l = ['<b>' + esc(it.n) + '</b>', int(n) + ' leads (' + pct(n / base) + ' das respostas)',
+      'MQL: ' + int(mq) + ' (' + pct(mq / n) + ')', 'Não MQL: ' + int(n - mq) + ' (' + pct((n - mq) / n) + ')'];
+    if (houve) {
+      var vi = q(function (r) { return r.ao_vivo_em; }), ap = q(function (r) { return r.aplicacao_em; }), vd = q(function (r) { return r.venda; });
+      l.push('Ao vivo: ' + int(vi) + ' (' + pct(vi / n) + ')'); if (!semApl) l.push('Aplicou: ' + int(ap) + ' (' + pct(ap / n) + ')'); l.push('Vendas: ' + int(vd));
+    }
+    return evTip(l);
+  }
+  function evBarraMql(n, mq, max, med) {
+    var w = n / max * 100, wm = n ? mq / n * w : 0, tx = n ? mq / n : 0;
+    var cls = n >= 10 && med ? (tx >= med * 1.3 ? ' alto' : tx <= med * 0.6 ? ' baixo' : '') : '';
+    return '<span class="ev-mbar"><span class="ev-mbar-t" style="width:' + w.toFixed(1) + '%"><span class="ev-mbar-m' + cls + '" style="width:' + (w ? wm / w * 100 : 0).toFixed(1) + '%">' + (wm >= 9 ? pct(tx) : '') + '</span></span></span>';
+  }
+  function evRosca(itens, total, tips, cores) {
+    cores = cores || EV_CORES;
+    var R = 62, r = 38, cx = 80, cy = 80, a0 = -Math.PI / 2, s = '';
+    itens.forEach(function (it, i) {
+      var f = it.rows.length / total, a1 = a0 + f * Math.PI * 2, big = f > 0.5 ? 1 : 0;
+      var p = function (rad, a) { return (cx + rad * Math.cos(a)).toFixed(2) + ' ' + (cy + rad * Math.sin(a)).toFixed(2); };
+      var d = f >= 0.9999 ? 'M' + p(R, 0) + ' A' + R + ' ' + R + ' 0 1 1 ' + p(R, Math.PI) + ' A' + R + ' ' + R + ' 0 1 1 ' + p(R, 0) + ' M' + p(r, 0) + ' A' + r + ' ' + r + ' 0 1 0 ' + p(r, Math.PI) + ' A' + r + ' ' + r + ' 0 1 0 ' + p(r, 0)
+        : 'M' + p(R, a0) + ' A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + p(R, a1) + ' L' + p(r, a1) + ' A' + r + ' ' + r + ' 0 ' + big + ' 0 ' + p(r, a0) + ' Z';
+      s += '<path d="' + d + '" fill="' + cores[i % cores.length] + '"' + tips[i] + '></path>'; a0 = a1;
+    });
+    return '<svg class="ev-rosca" viewBox="0 0 160 160">' + s + '<text x="80" y="78" text-anchor="middle" class="ev-rosca-n">' + int(total) + '</text><text x="80" y="96" text-anchor="middle" class="ev-rosca-s">respostas</text></svg>';
+  }
+  function evColunas(itens, tips, med) {
+    var max = Math.max.apply(null, itens.map(function (it) { return it.rows.length; }).concat([1]));
+    return '<div class="ev-cols">' + itens.map(function (it, i) {
+      var n = it.rows.length, mq = it.rows.filter(function (r) { return r.mql; }).length, tx = n ? mq / n : 0;
+      var cls = n >= 10 && med ? (tx >= med * 1.3 ? ' alto' : tx <= med * 0.6 ? ' baixo' : '') : '';
+      return '<div class="ev-col"' + tips[i] + '><span class="ev-col-n">' + int(n) + '</span><span class="ev-col-b" style="height:' + (n / max * 100).toFixed(1) + '%"><span class="ev-col-m' + cls + '" style="height:' + (tx * 100).toFixed(1) + '%"></span></span>' +
+        '<span class="ev-col-r">' + esc(it.n) + '</span><span class="ev-col-p">' + pct(tx) + ' MQL</span></div>';
+    }).join('') + '</div>';
+  }
+  function evColunasGrupo(series, grupos) {
+    // series: [{rot, vals:[a,b]}]; grupos: nomes das duas barras
+    return '<div class="ev-gcols">' + series.map(function (s) {
+      return '<div class="ev-gcol"><div class="ev-gcol-bs">' + s.vals.map(function (v, i) {
+        return '<span class="ev-gcol-b g' + i + '" style="height:' + ((v || 0) * 100).toFixed(1) + '%"' + evTip(['<b>' + esc(s.rot) + '</b>', esc(grupos[i]) + ': ' + pct(v) + (s.ns ? ' (' + int(s.ns[i]) + ')' : '')]) + '><i>' + pct(v) + '</i></span>';
+      }).join('') + '</div><span class="ev-gcol-r">' + esc(s.rot) + '</span></div>';
+    }).join('') + '</div><div class="ev-leg"><span><i class="g0"></i>' + esc(grupos[0]) + '</span><span><i class="g1"></i>' + esc(grupos[1]) + '</span></div>';
+  }
   function evPesquisa(ev, L) {
     var perguntas = cfg.evento_pesquisa || [], t = evTotais(L), houve = hojeLocal() > ev.datas[0] || t.vivo > 0;
     var resp = L.filter(function (r) { return r.pesquisa_em; }), nao = L.filter(function (r) { return !r.pesquisa_em; });
     var tx = function (rows, f) { return rows.length ? rows.filter(f).length / rows.length : null; };
+    var cnt = function (rows, f) { return rows.filter(f).length; };
     var M = ev.metas || {};
     var k = function (rot, val, sub, cls) { return '<div class="kpi' + (cls ? ' ' + cls : '') + '"><div class="kpi-rotulo">' + rot + '</div><div class="kpi-valor">' + val + '</div><div class="kpi-sub">' + (sub || '') + '</div></div>'; };
-    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Pesquisa</h2> ' + botaoInfo('evPesq', 'Como a aba Pesquisa conta') + '</header><div class="kpis">' +
+    var met = [['MQL', function (r) { return r.mql; }]];
+    if (houve) met.push(['Foram ao vivo', function (r) { return r.ao_vivo_em; }], ['Aplicaram', function (r) { return r.aplicacao_em; }], ['Compraram', function (r) { return r.venda; }]);
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Pesquisa</h2> ' + botaoInfo('evPesq', 'Como a aba Pesquisa conta') + '</header><div class="ev-pesq-topo"><div class="kpis">' +
       k('Responderam', int(resp.length), pct(div(resp.length, t.L)) + ' dos inscritos' + (M.pesquisa_inscritos ? ' · meta ' + pct(M.pesquisa_inscritos) : ''), M.pesquisa_inscritos ? (div(resp.length, t.L) >= M.pesquisa_inscritos ? 'ev-bom' : 'ev-ruim') : '') +
-      k('MQL entre quem respondeu', pct(tx(resp, function (r) { return r.mql; })), 'quem não respondeu: ' + pct(tx(nao, function (r) { return r.mql; })));
-    if (houve) h += k('Foram ao vivo', pct(tx(resp, function (r) { return r.ao_vivo_em; })), 'quem não respondeu: ' + pct(tx(nao, function (r) { return r.ao_vivo_em; }))) +
-      k('Aplicaram', pct(tx(resp, function (r) { return r.aplicacao_em; })), 'quem não respondeu: ' + pct(tx(nao, function (r) { return r.aplicacao_em; }))) +
-      k('Compraram', pct(tx(resp, function (r) { return r.venda; })), 'quem não respondeu: ' + pct(tx(nao, function (r) { return r.venda; })));
-    h += '</div></section><div class="ev-perguntas">';
+      k('Não responderam', int(nao.length), pct(div(nao.length, t.L)) + ' dos inscritos') + '</div>' +
+      '<div class="ev-pesq-comp"><div class="ev-sub-tit">Quem respondeu contra quem não respondeu</div>' +
+      evColunasGrupo(met.map(function (m) { return { rot: m[0], vals: [tx(resp, m[1]), tx(nao, m[1])], ns: [cnt(resp, m[1]), cnt(nao, m[1])] }; }), ['Respondeu', 'Não respondeu']) + '</div></div></section><div class="ev-perguntas">';
     perguntas.forEach(function (p) {
       var base = L.filter(function (r) { return r[p.chave] && (p.base !== 'pesquisa' || r.pesquisa_em); });
       // p.grupos junta opções parecidas (inscrição, pesquisa e aplicação usam opções diferentes para a mesma coisa)
       var deGrupo = {}; Object.keys(p.grupos || {}).forEach(function (g) { p.grupos[g].forEach(function (id) { deGrupo[String(id)] = g; }); });
+      var ordemG = Object.keys(p.grupos || {});
       var rotulo = function (id) { return deGrupo[String(id)] || (p.opcoes || {})[id] || ('opção ' + id); };
       var grupos = {};
       base.forEach(function (r) { var g = rotulo(r[p.chave]); (grupos[g] = grupos[g] || []).push(r); });
       var semApl = houve && p.circular;   // a aplicação também grava esta resposta: a coluna Aplicou seria circular
+      var tipo = p.grafico || 'barras';
       var itens = Object.keys(grupos).map(function (g) { return { id: g, n: g, rows: grupos[g] }; })
-        .sort(function (a, b) { return b.rows.length - a.rows.length; });
-      var max = itens.length ? itens[0].rows.length : 1;
-      var medApl = tx(base, function (r) { return r.aplicacao_em; }), medV = tx(base, function (r) { return r.venda; }), medMql = tx(base, function (r) { return r.mql; });
-      h += '<section class="bloco ev-pergunta"><header class="vg-cabeca"><h2>' + esc(p.titulo) + '</h2><span class="ev-base">' + int(base.length) + ' respostas' + (p.base === 'pesquisa' ? ' (pesquisa)' : ' (inscrição e pesquisa)') + '</span></header>';
+        .sort(function (a, b) {
+          if (tipo === 'colunas' && ordemG.length) return ordemG.indexOf(a.n) - ordemG.indexOf(b.n);   // escala em ordem (básico → fluente)
+          return b.rows.length - a.rows.length;
+        });
+      var max = Math.max.apply(null, itens.map(function (it) { return it.rows.length; }).concat([1]));
+      var medApl = tx(base, function (r) { return r.aplicacao_em; }), medMql = tx(base, function (r) { return r.mql; });
+      h += '<section class="bloco ev-pergunta"><header class="vg-cabeca"><h2>' + esc(p.titulo) + '</h2><span class="ev-base">' + int(base.length) + ' respostas' + (p.base === 'pesquisa' ? ' (pesquisa)' : ' (inscrição e pesquisa)') + ' · ' + pct(medMql) + ' MQL na média</span></header>';
       if (!itens.length) { h += '<p class="nota">Ninguém respondeu ainda.</p></section>'; return; }
-      h += '<table class="tabela c-tabela ev-resp"><thead><tr><th>Resposta</th><th class="ev-col-barra"></th><th>Leads</th><th>MQL</th>' + (houve ? '<th>Ao vivo</th>' + (semApl ? '' : '<th>Aplicou</th>') + '<th>Vendas</th>' : '') + '</tr></thead><tbody>' +
-        itens.map(function (it) {
-          var n = it.rows.length, mq = tx(it.rows, function (r) { return r.mql; }), vi = tx(it.rows, function (r) { return r.ao_vivo_em; }), ap = tx(it.rows, function (r) { return r.aplicacao_em; }), vd = it.rows.filter(function (r) { return r.venda; }).length;
-          var cor = function (v, m) { return n >= 10 && v != null && m ? (v >= m * 1.5 ? ' class="ev-alto"' : v <= m * 0.5 ? ' class="ev-baixo"' : '') : ''; };
-          return '<tr><th>' + esc(it.n) + '</th><td class="ev-col-barra"><span class="ev-rbarra"><span style="width:' + (n / max * 100).toFixed(1) + '%"></span></span></td>' +
-            '<td>' + int(n) + '<span class="vg-tx">' + pct(n / base.length) + '</span></td><td' + cor(mq, medMql) + '>' + pct(mq) + '</td>' +
-            (houve ? '<td>' + pct(vi) + '</td>' + (semApl ? '' : '<td' + cor(ap, medApl) + '>' + pct(ap) + '</td>') + '<td' + cor(vd / n, medV) + '>' + int(vd) + (vd ? '<span class="vg-tx">' + pct(vd / n) + '</span>' : '') + '</td>' : '') + '</tr>';
-        }).join('') + '</tbody></table>';
-      // destaque: a resposta (com pelo menos 10 pessoas) que mais aplica ou compra contra a média da pergunta
+      var tips = itens.map(function (it) { return evTipResp(it, base.length, houve, semApl); });
+      var leg = '<div class="ev-leg"><span><i class="m"></i>MQL</span><span><i class="nm"></i>Não MQL</span><span class="ev-leg-dica">Passe o mouse para ver os números</span></div>';
+      var extra = function (it) {   // colunas depois do evento
+        var n = it.rows.length, vi = tx(it.rows, function (r) { return r.ao_vivo_em; }), ap = tx(it.rows, function (r) { return r.aplicacao_em; }), vd = cnt(it.rows, function (r) { return r.venda; });
+        var cor = function (v, m) { return n >= 10 && v != null && m ? (v >= m * 1.5 ? ' class="ev-alto"' : v <= m * 0.5 ? ' class="ev-baixo"' : '') : ''; };
+        return '<td>' + pct(vi) + '</td>' + (semApl ? '' : '<td' + cor(ap, medApl) + '>' + pct(ap) + '</td>') + '<td>' + int(vd) + '</td>';
+      };
+      var cabExtra = houve ? '<th>Ao vivo</th>' + (semApl ? '' : '<th>Aplicou</th>') + '<th>Vendas</th>' : '';
+      if (tipo === 'rosca') {
+        h += '<div class="ev-rosca-wrap">' + evRosca(itens, base.length, tips) + '<table class="tabela c-tabela ev-resp"><thead><tr><th>Resposta</th><th>Leads</th><th class="ev-col-barra">MQL dentro da resposta</th>' + cabExtra + '</tr></thead><tbody>' +
+          itens.map(function (it, i) {
+            var n = it.rows.length, mq = cnt(it.rows, function (r) { return r.mql; });
+            return '<tr' + tips[i] + '><th><i class="ev-dot" style="background:' + EV_CORES[i % EV_CORES.length] + '"></i>' + esc(it.n) + '</th><td>' + int(n) + '<span class="vg-tx">' + pct(n / base.length) + '</span></td><td class="ev-col-barra">' + evBarraMql(n, mq, n, medMql) + '</td>' + (houve ? extra(it) : '') + '</tr>';
+          }).join('') + '</tbody></table></div>' + leg;
+      } else if (tipo === 'colunas') {
+        h += evColunas(itens, tips, medMql) + leg;
+        if (houve) h += '<table class="tabela c-tabela ev-resp"><thead><tr><th>Resposta</th><th>Leads</th>' + cabExtra + '</tr></thead><tbody>' +
+          itens.map(function (it, i) { return '<tr' + tips[i] + '><th>' + esc(it.n) + '</th><td>' + int(it.rows.length) + '<span class="vg-tx">' + pct(it.rows.length / base.length) + '</span></td>' + extra(it) + '</tr>'; }).join('') + '</tbody></table>';
+      } else {
+        h += '<table class="tabela c-tabela ev-resp"><thead><tr><th>Resposta</th><th class="ev-col-barra"></th><th>Leads</th>' + cabExtra + '</tr></thead><tbody>' +
+          itens.map(function (it, i) {
+            var n = it.rows.length, mq = cnt(it.rows, function (r) { return r.mql; });
+            return '<tr' + tips[i] + '><th>' + esc(it.n) + '</th><td class="ev-col-barra">' + evBarraMql(n, mq, max, medMql) + '</td><td>' + int(n) + '<span class="vg-tx">' + pct(n / base.length) + '</span></td>' + (houve ? extra(it) : '') + '</tr>';
+          }).join('') + '</tbody></table>' + leg;
+      }
+      // destaques: a resposta que mais vira MQL e, depois do evento, a que mais aplica
+      var cands = itens.filter(function (it) { return it.rows.length >= 10; });
+      var topM = cands.map(function (it) { return { it: it, v: tx(it.rows, function (r) { return r.mql; }) }; }).sort(function (a, b) { return b.v - a.v; });
+      if (topM.length >= 2 && medMql && topM[0].v > medMql) h += '<p class="ev-insight">Mais qualificado: <b>' + esc(topM[0].it.n) + '</b>, com ' + pct(topM[0].v) + ' de MQL (média ' + pct(medMql) + ').' +
+        (topM[topM.length - 1].v < medMql * 0.7 ? ' Menos qualificado: <b>' + esc(topM[topM.length - 1].it.n) + '</b>, ' + pct(topM[topM.length - 1].v) + '.' : '') + '</p>';
       if (semApl) h += '<p class="nota">Sem a coluna Aplicou: a aplicação também grava esta resposta, então a comparação seria circular.</p>';
       if (houve && !semApl) {
-        var cands = itens.filter(function (it) { return it.rows.length >= 10; });
         var melhor = cands.map(function (it) { return { it: it, v: tx(it.rows, function (r) { return r.aplicacao_em; }) }; }).sort(function (a, b) { return b.v - a.v; })[0];
         if (melhor && medApl && melhor.v >= medApl * 1.3) h += '<p class="ev-insight">Quem marcou <b>' + esc(melhor.it.n) + '</b> aplicou ' + nf1.format(melhor.v / medApl) + 'x mais que a média da pergunta (' + pct(melhor.v) + ' contra ' + pct(medApl) + ').</p>';
       }
@@ -2764,16 +2873,17 @@
     L.forEach(function (r) { var c = evCanalDe(r, C); r._canal = c.canal; r._pago = c.pago; r._det = c.det; });
     var tot = evAgg(L), medMql = div(tot.mql, tot.n);
     var vt = verba.reduce(function (s, v) { return s + (+v.verba || 0); }, 0);
-    var pagos = L.filter(function (r) { return r._pago; }), aggP = evAgg(pagos);
-    // janelas de ritmo: últimos 7 dias completos contra os 7 anteriores
+    var pagos = L.filter(function (r) { return r._pago; }), org = L.filter(function (r) { return !r._pago; }), aggP = evAgg(pagos), aggO = evAgg(org);
+    // semana: últimos 7 dias completos contra os 7 anteriores
     var fimR = emCapt ? somaDia(hoje, -1) : (hoje < ev.fim_captacao ? hoje : ev.fim_captacao);
     var j1 = diasEntre(somaDia(fimR, -6), fimR), j0 = diasEntre(somaDia(fimR, -13), somaDia(fimR, -7));
     var noJ = function (rows, js) { var s = {}; js.forEach(function (d) { s[d] = 1; }); return rows.filter(function (r) { return s[r.dia]; }).length; };
-    // por canal
-    var porC = {}; L.forEach(function (r) { (porC[r._canal] = porC[r._canal] || []).push(r); });
+    var semAnt = j0[0] >= ev.inicio_captacao;   // só compara com a semana anterior se ela já era captação
+    var agrupa = function (rows, chave) { var o = {}; rows.forEach(function (r) { var k = chave(r); (o[k] = o[k] || []).push(r); }); return o; };
+    var porC = agrupa(L, function (r) { return r._canal; });
     var canais = Object.keys(porC).map(function (k) { var rs = porC[k]; return { k: k, rows: rs, a: evAgg(rs), pago: rs[0]._pago, r1: noJ(rs, j1), r0: noJ(rs, j0) }; })
       .sort(function (a, b) { return b.a.n - a.a.n; });
-    // por campanha e conjunto (verba)
+    // verba por campanha e conjunto
     var vCamp = {}, vConj = {}, nomeCamp = {}, nomeConj = {}, conjDaCamp = {};
     verba.forEach(function (v) {
       vCamp[v.campanha] = (vCamp[v.campanha] || 0) + (+v.verba || 0); nomeCamp[v.campanha] = v.campanha_nome;
@@ -2782,7 +2892,6 @@
         (conjDaCamp[v.conjunto] = conjDaCamp[v.conjunto] || {})[v.campanha_nome] = 1;
       }
     });
-    var agrupa = function (rows, chave) { var o = {}; rows.forEach(function (r) { var k = chave(r); (o[k] = o[k] || []).push(r); }); return o; };
     // A Meta às vezes ganha prefixo no nome (LMTGP2027_... na Meta, GP2027_... na UTM): casa exato e senão pelo fim do nome.
     var chavesMeta = Object.keys(vCamp);
     var casaCamp = function (u) {
@@ -2797,91 +2906,250 @@
       .sort(function (a, b) { return b.verba - a.verba || b.n - a.n; });
     var lj = agrupa(pagos, function (r) { var t = evNormU(r.utm_term); return t && !/^\{\{/.test(t) ? t : '(sem conjunto)'; });
     Object.keys(vConj).forEach(function (k) { if (!lj[k]) lj[k] = []; });
-    var conjs = Object.keys(lj).map(function (k) { var a = evAgg(lj[k]); a.k = k; a.nome = nomeConj[k] || (k.charAt(0) === '(' ? k : (lj[k][0] && lj[k][0].utm_term) || k); var cs = Object.keys(conjDaCamp[k] || {}); a.camp = cs.length === 1 ? cs[0] : cs.length > 1 ? cs.length + ' campanhas' : ((lj[k][0] && !/^\{\{/.test(lj[k][0].utm_campaign || '') && lj[k][0].utm_campaign) || ''); a.verba = vConj[k] || 0; return a; })
-      .sort(function (a, b) { return b.verba - a.verba || b.n - a.n; });
+    var conjs = Object.keys(lj).map(function (k) {
+      var a = evAgg(lj[k]); a.k = k; a.nome = nomeConj[k] || (k.charAt(0) === '(' ? k : (lj[k][0] && lj[k][0].utm_term) || k);
+      var cs = Object.keys(conjDaCamp[k] || {}); a.camp = cs.length === 1 ? cs[0] : cs.length > 1 ? cs.length + ' campanhas' : ((lj[k][0] && !/^\{\{/.test(lj[k][0].utm_campaign || '') && lj[k][0].utm_campaign) || '');
+      a.verba = vConj[k] || 0; return a; }).sort(function (a, b) { return b.verba - a.verba || b.n - a.n; });
     var la = agrupa(pagos, function (r) { var c = String(r.utm_content || '').trim(); return c && !/^\{\{/.test(c) ? c : '(sem nome do anúncio)'; });
     var anuncios = Object.keys(la).map(function (k) { var a = evAgg(la[k]); a.k = k; return a; }).sort(function (a, b) { return b.n - a.n; });
-    var cmMedio = div(vt, aggP.mql);
-    // ---------- insights (regras) ----------
-    var ins = [];
+    var cmMedio = div(vt, aggP.mql), mqlPago = div(aggP.mql, aggP.n);
     var semUtm = porC['Sem UTM'] ? porC['Sem UTM'].length : 0;
-    if (semUtm && semUtm / tot.n >= 0.08) ins.push(['corrigir', 'Corrige o rastreio: <b>' + int(semUtm) + ' inscritos (' + pct(semUtm / tot.n) + ')</b> chegaram sem UTM. Link sem UTM entra como direto e some da conta de canal.']);
-    camps.forEach(function (c) {
-      if (c.verba >= 50 && !c.mql && c.n >= 5) ins.push(['corrigir', '<b>' + esc(c.nome) + '</b> gastou ' + usd0(c.verba) + ', trouxe ' + int(c.n) + ' inscritos e <b>nenhum MQL</b>. Pausa ou troca o público.']);
-      else if (c.n >= 10 && c.mql && cmMedio) {
-        var cm = c.verba / c.mql;
-        if (cm >= cmMedio * 1.5) ins.push(['corrigir', 'Revisa <b>' + esc(c.nome) + '</b>: custo por MQL ' + usd(cm) + ', ' + nf1.format(cm / cmMedio) + 'x a média do tráfego (' + usd(cmMedio) + ').']);
-        else if (cm <= cmMedio * 0.7) ins.push(['acelerar', 'Põe mais verba em <b>' + esc(c.nome) + '</b>: custo por MQL ' + usd(cm) + ', ' + pct(1 - cm / cmMedio) + ' abaixo da média do tráfego.']);
-      }
-    });
-    conjs.forEach(function (c) {
-      if (c.verba >= 30 && c.n >= 5 && !c.mql) ins.push(['corrigir', 'Conjunto <b>' + esc(c.nome) + '</b>: ' + usd0(c.verba) + ' e ' + int(c.n) + ' inscritos sem nenhum MQL.']);
-      else if (c.n >= 10 && c.mql && cmMedio && c.verba / c.mql >= cmMedio * 1.5) ins.push(['corrigir', 'Conjunto <b>' + esc(c.nome) + '</b> sai caro: custo por MQL ' + usd(c.verba / c.mql) + ', ' + nf1.format(c.verba / c.mql / cmMedio) + 'x a média do tráfego. Corta verba dele ou troca o criativo.']);
-      else if (c.n >= 10 && c.mql && cmMedio && c.verba / c.mql <= cmMedio * 0.6) ins.push(['acelerar', 'Conjunto <b>' + esc(c.nome) + '</b> é o mais barato por MQL (' + usd(c.verba / c.mql) + '). Escala ele antes de abrir público novo.']);
-    });
-    canais.forEach(function (c) {
-      var tx = div(c.a.mql, c.a.n);
-      if (c.k === 'Sem UTM' || c.k === 'Meta Ads') return;
-      if (c.a.n >= 10 && medMql && tx >= medMql * 1.3 && c.a.n / tot.n < 0.25) ins.push(['acelerar', 'Acelera <b>' + esc(c.k) + '</b>: ' + pct(tx) + ' de MQL, acima da média (' + pct(medMql) + '), e hoje traz só ' + pct(c.a.n / tot.n) + ' dos inscritos.']);
-      if (c.a.n >= 15 && medMql && tx <= medMql * 0.6) ins.push(['corrigir', '<b>' + esc(c.k) + '</b> traz volume sem qualificação: ' + pct(tx) + ' de MQL contra ' + pct(medMql) + ' da média. Ajusta a mensagem ou o público desse canal.']);
-      if (emCapt && c.r0 >= 10 && c.r1 <= c.r0 * 0.6) ins.push(['corrigir', '<b>' + esc(c.k) + '</b> desacelerou: ' + int(c.r1) + ' inscritos nos últimos 7 dias contra ' + int(c.r0) + ' nos 7 anteriores.']);
-    });
-    var mqlPago = div(aggP.mql, aggP.n);
-    anuncios.forEach(function (a) {
-      if (a.k.charAt(0) === '(' || a.n < 10) return;
-      if (!a.mql) ins.push(['corrigir', 'Anúncio <b>' + esc(a.k) + '</b>: ' + int(a.n) + ' inscritos e nenhum MQL.']);
-      else if (mqlPago && a.mql / a.n <= mqlPago * 0.5) ins.push(['corrigir', 'Anúncio <b>' + esc(a.k) + '</b> atrai o público errado: ' + pct(a.mql / a.n) + ' de MQL contra ' + pct(mqlPago) + ' do tráfego. Pausa ou muda a promessa do criativo.']);
-      else if (mqlPago && a.n >= 15 && a.mql / a.n >= mqlPago * 1.3) ins.push(['acelerar', 'Anúncio <b>' + esc(a.k) + '</b> qualifica melhor: ' + pct(a.mql / a.n) + ' de MQL contra ' + pct(mqlPago) + ' do tráfego. Usa ele de base para os próximos criativos.']);
-    });
-    if (houve) {
-      var melhor = canais.filter(function (c) { return c.a.n >= 10; }).map(function (c) { return { c: c, t: div(c.a.apl, c.a.n) }; }).sort(function (a, b) { return b.t - a.t; })[0];
-      if (melhor && melhor.t) ins.push(['acelerar', 'Quem veio de <b>' + esc(melhor.c.k) + '</b> aplicou ' + pct(melhor.t) + ', o melhor canal do evento. No próximo, começa por ele.']);
+    // ---------- insights ----------
+    // destaque = o que está funcionando (com número); acelerar = onde pôr mais; corrigir = o que tirar ou consertar.
+    var ins = [], add = function (tipo, tit, txt) { ins.push({ t: tipo, tit: tit, txt: txt }); };
+    var comVol = canais.filter(function (c) { return c.a.n >= 10 && c.k !== 'Sem UTM' && c.k !== ((C && C.outros) || 'Outros'); });
+    var campMql = canais.slice().sort(function (a, b) { return b.a.mql - a.a.mql; })[0];
+    if (campMql && campMql.a.mql) add('destaque', 'Campeão de MQL: ' + esc(campMql.k), '<b>' + int(campMql.a.mql) + ' MQL</b>, ' + pct(div(campMql.a.mql, tot.mql)) + ' de todos os MQL do evento, com ' + pct(div(campMql.a.mql, campMql.a.n)) + ' dos inscritos qualificados.');
+    var campTx = comVol.filter(function (c) { return c !== campMql; }).sort(function (a, b) { return div(b.a.mql, b.a.n) - div(a.a.mql, a.a.n); })[0];
+    if (campTx && div(campTx.a.mql, campTx.a.n) > medMql) add('destaque', 'Público mais qualificado: ' + esc(campTx.k), pct(div(campTx.a.mql, campTx.a.n)) + ' viram MQL, contra ' + pct(medMql) + ' na média do evento (' + int(campTx.a.n) + ' inscritos).');
+    // tráfego contra orgânico
+    if (aggP.n && aggO.n) {
+      var dq = div(aggP.mql, aggP.n) - div(aggO.mql, aggO.n);
+      add('destaque', 'Tráfego contra orgânico', 'O tráfego traz ' + pct(div(aggP.n, tot.n)) + ' dos inscritos com ' + pct(div(aggP.mql, aggP.n)) + ' de MQL; o orgânico, ' + pct(div(aggO.n, tot.n)) + ' com ' + pct(div(aggO.mql, aggO.n)) + '. ' +
+        (Math.abs(dq) < 0.05 ? 'Qualidade parecida: o que muda é o custo.' : dq > 0 ? 'O pago qualifica melhor: vale manter o investimento.' : 'O orgânico qualifica melhor: vale reforçar as ações de base.') +
+        (vt ? ' Cada MQL do tráfego custou ' + usd(cmMedio) + '; dividindo a verba por todos os MQL, sai ' + usd(div(vt, tot.mql)) + '.' : ''));
     }
+    // concentração
+    var maior = canais[0];
+    if (maior && tot.n >= 30 && maior.a.n / tot.n >= 0.6) add('corrigir', 'Captação dependente de ' + esc(maior.k), pct(maior.a.n / tot.n) + ' dos inscritos vêm de um canal só. Se ele cair, a captação cai junto: abra pelo menos mais um canal forte (grupos, lista, e-mail ou parceria).');
+    // engajamento: pesquisa
+    var campP = comVol.slice().sort(function (a, b) { return div(b.a.pesq, b.a.n) - div(a.a.pesq, a.a.n); });
+    if (campP.length >= 2 && campP[0].a.pesq >= 5) add('destaque', 'Mais engajado na pesquisa: ' + esc(campP[0].k), pct(div(campP[0].a.pesq, campP[0].a.n)) + ' responderam (' + int(campP[0].a.pesq) + ' de ' + int(campP[0].a.n) + '). O pior é ' + esc(campP[campP.length - 1].k) + ', com ' + pct(div(campP[campP.length - 1].a.pesq, campP[campP.length - 1].a.n)) + '. Quem responde a pesquisa costuma ir mais ao vivo.');
+    // conjuntos: melhor, pior e quanto renderia mover a verba
+    var cjOk = conjs.filter(function (c) { return c.verba >= 20 && c.n >= 5; });
+    var cpm = function (c) { return c.mql ? c.verba / c.mql : Infinity; };
+    if (cjOk.length >= 2) {
+      cjOk.sort(function (a, b) { return cpm(a) - cpm(b); });
+      var mel = cjOk[0], pio = cjOk[cjOk.length - 1];
+      add('acelerar', 'Melhor conjunto: ' + esc(mel.nome), usd(cpm(mel)) + ' por MQL (' + int(mel.mql) + ' MQL com ' + usd0(mel.verba) + '). É o primeiro lugar para pôr mais verba.');
+      if (cpm(pio) > cpm(mel) * 1.3) {
+        var ganho = isFinite(cpm(pio)) ? Math.round(pio.verba / cpm(mel) - pio.mql) : Math.round(pio.verba / cpm(mel));
+        add('corrigir', 'Conjunto mais caro: ' + esc(pio.nome), (isFinite(cpm(pio)) ? usd(cpm(pio)) + ' por MQL' : 'nenhum MQL') + ' com ' + usd0(pio.verba) + '. Se essa verba fosse para o ' + esc(mel.nome) + ', renderia uns <b>' + int(ganho) + ' MQL a mais</b> no mesmo custo.');
+      }
+    }
+    camps.forEach(function (c) { if (c.verba >= 50 && !c.mql && c.n >= 5) add('corrigir', 'Campanha sem MQL', esc(c.nome) + ' gastou ' + usd0(c.verba) + ' e trouxe ' + int(c.n) + ' inscritos sem nenhum MQL. Pausa ou troca o público.'); });
+    // anúncios
+    var adOk = anuncios.filter(function (a) { return a.n >= 10 && a.k.charAt(0) !== '('; }).sort(function (a, b) { return div(b.mql, b.n) - div(a.mql, a.n); });
+    if (adOk.length >= 2) {
+      add('acelerar', 'Anúncio que mais qualifica: ' + esc(adOk[0].k), pct(div(adOk[0].mql, adOk[0].n)) + ' de MQL em ' + int(adOk[0].n) + ' inscritos (tráfego: ' + pct(mqlPago) + '). Use a promessa dele de base para os próximos criativos.');
+      var adP = adOk[adOk.length - 1];
+      if (div(adP.mql, adP.n) <= mqlPago * 0.6) add('corrigir', 'Anúncio que atrai o público errado: ' + esc(adP.k), pct(div(adP.mql, adP.n)) + ' de MQL em ' + int(adP.n) + ' inscritos. Pausa ou muda a promessa do criativo.');
+    }
+    // orgânico: o detalhe que mais qualifica (bio, direct, stories, grupo...)
+    var dets = [];
+    canais.filter(function (c) { return !c.pago && c.k !== 'Sem UTM'; }).forEach(function (c) {
+      var g = agrupa(c.rows, function (r) { return r._det; });
+      Object.keys(g).forEach(function (d) { var a = evAgg(g[d]); if (a.n >= 10) dets.push({ c: c.k, d: d, a: a }); });
+    });
+    dets.sort(function (a, b) { return div(b.a.mql, b.a.n) - div(a.a.mql, a.a.n); });
+    if (dets.length >= 2 && div(dets[0].a.mql, dets[0].a.n) > medMql) add('acelerar', 'Melhor ação orgânica: ' + esc(dets[0].c) + ' · ' + esc(dets[0].d), pct(div(dets[0].a.mql, dets[0].a.n)) + ' de MQL em ' + int(dets[0].a.n) + ' inscritos. Repita essa ação com mais frequência até o fim da captação.');
+    // semana
+    if (emCapt && semAnt) {
+      var subiu = canais.filter(function (c) { return c.r1 >= 5; }).sort(function (a, b) { return (b.r1 - b.r0) - (a.r1 - a.r0); })[0];
+      if (subiu && subiu.r1 > subiu.r0) add('destaque', 'Cresceu na semana: ' + esc(subiu.k), int(subiu.r1) + ' inscritos de ' + dm(j1[0]) + ' a ' + dm(j1[6]) + ', contra ' + int(subiu.r0) + ' na semana anterior.');
+      canais.forEach(function (c) { if (c.r0 >= 10 && c.r1 <= c.r0 * 0.6) add('corrigir', esc(c.k) + ' desacelerou', int(c.r1) + ' inscritos na última semana contra ' + int(c.r0) + ' na anterior. Vale reativar essa ação.'); });
+    }
+    if (semUtm && semUtm / tot.n >= 0.08) add('corrigir', 'Rastreio incompleto', int(semUtm) + ' inscritos (' + pct(semUtm / tot.n) + ') chegaram sem UTM e não entram na conta de nenhum canal. Confira os links de bio, e-mail e disparos.');
+    if (houve) {
+      var melA = comVol.map(function (c) { return { c: c, t: div(c.a.apl, c.a.n) }; }).sort(function (a, b) { return b.t - a.t; })[0];
+      if (melA && melA.t) add('destaque', 'Quem mais aplicou: ' + esc(melA.c.k), pct(melA.t) + ' dos inscritos desse canal aplicaram. No próximo evento, comece por ele.');
+      var melV = canais.slice().sort(function (a, b) { return b.a.f - a.a.f; })[0];
+      if (melV && melV.a.f) add('destaque', 'Mais faturamento: ' + esc(melV.k), usd0(melV.a.f) + ' em ' + int(melV.a.v) + ' venda' + (melV.a.v === 1 ? '' : 's') + ' (' + pct(div(melV.a.f, tot.f)) + ' do faturamento do evento).');
+    }
+    var ordemT = { destaque: 0, acelerar: 1, corrigir: 2 }, ROT = { destaque: 'Destaque', acelerar: 'Acelerar', corrigir: 'Corrigir' };
+    ins.sort(function (a, b) { return ordemT[a.t] - ordemT[b.t]; });
     var k = function (rot, val, sub, cls) { return '<div class="kpi' + (cls ? ' ' + cls : '') + '"><div class="kpi-rotulo">' + rot + '</div><div class="kpi-valor">' + val + '</div><div class="kpi-sub">' + (sub || '') + '</div></div>'; };
-    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Canais e campanhas</h2> ' + botaoInfo('evCanais', 'Como os canais são contados') + '</header><div class="kpis">' +
-      k('Inscritos pagos', int(pagos.length), pct(div(pagos.length, tot.n)) + ' do total · orgânico ' + pct(div(tot.n - pagos.length, tot.n))) +
-      k('MQL do tráfego', pct(div(aggP.mql, aggP.n)), 'orgânico: ' + pct(div(tot.mql - aggP.mql, tot.n - aggP.n))) +
-      k('Custo por MQL (tráfego)', usd(cmMedio), usd0(vt) + ' de verba') +
-      k('Sem UTM', int(semUtm), pct(div(semUtm, tot.n)) + ' dos inscritos', semUtm / tot.n >= 0.08 ? 'ev-ruim' : '') + '</div>';
-    h += '<div class="ev-ins">' + (ins.length ? ins.slice(0, 10).sort(function (a, b) { return a[0] === b[0] ? 0 : a[0] === 'corrigir' ? -1 : 1; }).map(function (i) {
-      return '<p class="ev-ins-' + i[0] + '"><span>' + (i[0] === 'corrigir' ? 'Corrigir' : 'Acelerar') + '</span>' + i[1] + '</p>'; }).join('') : '<p class="nota">Sem alerta por enquanto: nenhum canal ou campanha fora da curva.</p>') + '</div></section>';
-    // tabela de canais
-    var cab = '<th>Leads</th><th>MQL</th><th>Pesquisa</th>' + (houve ? '<th>Ao vivo</th><th>Aplicou</th>' : '') + '<th>Vendas</th><th>Faturamento</th>' + (emCapt ? '<th>Últimos 7 dias<span>contra os 7 anteriores</span></th>' : '');
-    var lin = function (nome, a, cls, extra) {
-      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + nome + '</th><td>' + int(a.n) + '<span class="vg-tx">' + pct(div(a.n, tot.n)) + '</span></td>' +
-        '<td>' + int(a.mql) + '<span class="vg-tx">' + pct(div(a.mql, a.n)) + '</span></td><td>' + pct(div(a.pesq, a.n)) + '</td>' +
-        (houve ? '<td>' + pct(div(a.vivo, a.n)) + '</td><td>' + pct(div(a.apl, a.n)) + '</td>' : '') +
-        '<td>' + int(a.v) + '</td><td>' + (a.f ? usd0(a.f) : '-') + '</td>' + (emCapt ? '<td>' + (extra || '') + '</td>' : '') + '</tr>';
+    var h = '<section class="bloco"><header class="vg-cabeca"><h2>Insights de canais</h2> ' + botaoInfo('evCanais', 'Como os canais são contados') + '</header>' +
+      '<div class="ev-cards">' + (ins.length ? ins.map(function (i) { return '<div class="ev-card ' + i.t + '"><span class="ev-card-tag">' + ROT[i.t] + '</span><b>' + i.tit + '</b><p>' + i.txt + '</p></div>'; }).join('') : '<p class="nota">Ainda sem volume para leitura.</p>') + '</div></section>';
+    // ---------- tráfego x orgânico ----------
+    var linTO = function (rot, a, cpl, cmql) {
+      return '<tr><th>' + rot + '</th><td>' + int(a.n) + '<span class="vg-tx">' + pct(div(a.n, tot.n)) + '</span></td><td>' + int(a.mql) + '<span class="vg-tx">' + pct(div(a.mql, a.n)) + '</span></td>' +
+        '<td>' + int(a.pesq) + '<span class="vg-tx">' + pct(div(a.pesq, a.n)) + '</span></td>' + (houve ? '<td>' + int(a.vivo) + '<span class="vg-tx">' + pct(div(a.vivo, a.n)) + '</span></td><td>' + int(a.apl) + '<span class="vg-tx">' + pct(div(a.apl, a.n)) + '</span></td>' : '') +
+        '<td>' + int(a.v) + '</td><td>' + (a.f ? usd0(a.f) : '-') + '</td><td>' + cpl + '</td><td>' + cmql + '</td></tr>';
     };
-    var ritmo = function (c) { var d = c.r1 - c.r0; return int(c.r1) + ' <span class="mk-var ' + (c.r0 >= 5 ? (d > 0 ? 'bom' : d < 0 ? 'ruim' : '') : '') + '">' + (c.r0 ? (d >= 0 ? '▲ ' : '▼ ') + int(Math.abs(d)) : '') + '</span>'; };
-    h += '<section class="bloco"><header class="vg-cabeca"><h2>Por canal</h2></header><div class="tabela-rolagem"><table class="tabela c-tabela ev-canais"><thead><tr><th>Canal</th>' + cab + '</tr></thead><tbody>' +
-      canais.map(function (c) {
+    var rTO = [{ n: aggP.n, cor: EV_CORES[0], t: 'Tráfego pago' }, { n: aggO.n, cor: EV_CORES[5], t: 'Orgânico' }];
+    var roscaTO = (function () {
+      var itens = rTO.map(function (x) { return { rows: new Array(x.n) }; });
+      var tips = rTO.map(function (x, i) { var a = i ? aggO : aggP; return evTip(['<b>' + x.t + '</b>', int(a.n) + ' inscritos (' + pct(div(a.n, tot.n)) + ')', 'MQL: ' + int(a.mql) + ' (' + pct(div(a.mql, a.n)) + ')']); });
+      return evRosca(itens, tot.n, tips, [EV_CORES[0], EV_CORES[5]]);
+    })();
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Tráfego e orgânico</h2></header><div class="ev-rosca-wrap"><div>' + roscaTO +
+      '<div class="ev-leg"><span><i style="background:' + EV_CORES[0] + '"></i>Tráfego</span><span><i style="background:' + EV_CORES[5] + '"></i>Orgânico</span></div></div>' +
+      '<div class="tabela-rolagem"><table class="tabela c-tabela ev-canais"><thead><tr><th></th><th>Inscritos</th><th>MQL</th><th>Pesquisa</th>' + (houve ? '<th>Ao vivo</th><th>Aplicou</th>' : '') + '<th>Vendas</th><th>Faturamento</th><th>CPL</th><th>Custo por MQL</th></tr></thead><tbody>' +
+      linTO('Tráfego pago', aggP, vt && aggP.n ? usd(vt / aggP.n) : '-', vt && aggP.mql ? usd(vt / aggP.mql) : '-') +
+      linTO('Orgânico', aggO, '-', '-') +
+      linTO('Total <small>verba dividida por todos</small>', tot, vt && tot.n ? usd(vt / tot.n) : '-', vt && tot.mql ? usd(vt / tot.mql) : '-').replace('<tr>', '<tr class="vg-total">') +
+      '</tbody></table></div></div><p class="nota">CPL e custo por MQL do tráfego dividem a verba só pelos inscritos pagos. Na linha Total, a mesma verba dividida por todos os inscritos (pago e orgânico): a diferença mostra quanto o orgânico barateia a captação.</p></section>';
+    // ---------- por canal ----------
+    var semana = emCapt || hoje <= ev.fim_captacao;
+    var cab = '<th>Inscritos</th><th>MQL</th><th>Pesquisa</th>' + (houve ? '<th>Ao vivo</th><th>Aplicou</th>' : '') + '<th>Vendas</th><th>Faturamento</th>' +
+      (semana ? '<th>Inscritos na semana<span>' + dm(j1[0]) + ' a ' + dm(j1[6]) + (semAnt ? ' · contra a semana anterior' : '') + '</span></th>' : '');
+    var cel = function (n, base) { return int(n) + '<span class="vg-tx">' + pct(div(n, base)) + '</span>'; };
+    var lin = function (nome, a, cls, extra, attrs) {
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + (attrs || '') + '><th>' + nome + '</th><td>' + cel(a.n, tot.n) + '</td><td>' + cel(a.mql, a.n) + '</td><td>' + cel(a.pesq, a.n) + '</td>' +
+        (houve ? '<td>' + cel(a.vivo, a.n) + '</td><td>' + cel(a.apl, a.n) + '</td>' : '') +
+        '<td>' + int(a.v) + '</td><td>' + (a.f ? usd0(a.f) : '-') + '</td>' + (semana ? '<td>' + (extra || '') + '</td>' : '') + '</tr>';
+    };
+    var ritmo = function (c) {
+      var d = c.r1 - c.r0;
+      return int(c.r1) + (semAnt && (c.r0 || c.r1) ? ' <span class="mk-var ' + (c.r0 >= 5 ? (d > 0 ? 'bom' : d < 0 ? 'ruim' : '') : '') + '">' + (d >= 0 ? '▲ ' : '▼ ') + int(Math.abs(d)) + '</span>' : '');
+    };
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Por canal</h2><span class="ev-base">Clique no canal para ver o detalhe da UTM</span></header><div class="tabela-rolagem"><table class="tabela c-tabela ev-canais"><thead><tr><th>Canal</th>' + cab + '</tr></thead><tbody>' +
+      canais.map(function (c, ci) {
         var subs = agrupa(c.rows, function (r) { return r._det; });
-        var sl = Object.keys(subs).map(function (d) { return { d: d, a: evAgg(subs[d]) }; }).sort(function (a, b) { return b.a.n - a.a.n; });
-        var mostra = c.k === 'Meta Ads' ? [] : sl.slice(0, 6);
-        return lin('<b>' + esc(c.k) + '</b>', c.a, 'ev-canal', ritmo(c)) + (sl.length > 1 ? mostra.map(function (s) { return lin('<span class="ev-sub">' + esc(s.d) + '</span>', s.a, 'ev-subl'); }).join('') : '');
-      }).join('') + lin('Total', tot, 'vg-total', '') + '</tbody></table></div><p class="nota">Abaixo de cada canal, o detalhe pelo utm_medium ou utm_content (até 6). Meta Ads está aberto por campanha, conjunto e anúncio logo abaixo.</p></section>';
-    // tráfego: campanha, conjunto, anúncio
+        var sl = Object.keys(subs).map(function (d) { return { d: d, a: evAgg(subs[d]), r1: noJ(subs[d], j1), r0: noJ(subs[d], j0) }; }).sort(function (a, b) { return b.a.n - a.a.n; });
+        var abre = !c.pago && sl.length > 1;
+        return lin((abre ? '<span class="ev-seta-abre">▸</span>' : '<span class="ev-seta-abre vazio"></span>') + '<b>' + esc(c.k) + '</b>' + (abre ? ' <small>' + sl.length + ' itens</small>' : ''), c.a, 'ev-canal' + (abre ? ' abre' : ''), ritmo(c), abre ? ' data-abre="cn' + ci + '"' : '') +
+          (abre ? sl.map(function (s) { return lin('<span class="ev-sub">' + esc(s.d) + '</span>', s.a, 'ev-subl', ritmo(s), ' data-de="cn' + ci + '"'); }).join('') : '');
+      }).join('') + lin('Total', tot, 'vg-total', '') + '</tbody></table></div>' +
+      (semana ? '<p class="nota">Inscritos na semana: quantos entraram nos últimos 7 dias completos (' + dm(j1[0]) + ' a ' + dm(j1[6]) + ')' + (semAnt ? ' e a diferença contra os 7 dias antes (' + dm(j0[0]) + ' a ' + dm(j0[6]) + '). Mostra que canal está acelerando ou perdendo força.' : '. A comparação com a semana anterior aparece quando a captação completar 14 dias.') + '</p>' : '') + '</section>';
+    // ---------- tráfego pago ----------
     var linP = function (nome, a, cm) {
       var c = a.verba && a.mql ? a.verba / a.mql : null;
       var sel = a.verba ? (!a.mql ? 'ruim' : cm && c <= cm * 0.8 ? 'bom' : cm && c >= cm * 1.25 ? 'ruim' : 'ok') : '';
       return '<tr><th>' + nome + '</th><td>' + (sel ? '<span class="mk-selo ' + sel + '"><i></i></span>' : '') + '</td><td>' + (a.verba ? usd0(a.verba) : '-') + '</td><td>' + int(a.n) + '</td><td>' + (a.verba && a.n ? usd(a.verba / a.n) : '-') + '</td>' +
-        '<td>' + int(a.mql) + '<span class="vg-tx">' + pct(div(a.mql, a.n)) + '</span></td><td>' + (c != null ? usd(c) : '-') + '</td><td>' + int(a.v) + '</td><td>' + (a.verba && a.f ? nf2.format(a.f / a.verba) + 'x' : '-') + '</td></tr>';
+        '<td>' + cel(a.mql, a.n) + '</td><td>' + (c != null ? usd(c) : '-') + '</td><td>' + cel(a.pesq, a.n) + '</td><td>' + int(a.v) + '</td><td>' + (a.verba && a.f ? nf2.format(a.f / a.verba) + 'x' : '-') + '</td></tr>';
     };
-    var cabP = '<th></th><th>Verba</th><th>Leads</th><th>CPL</th><th>MQL<span>% dos leads</span></th><th>Custo por MQL</th><th>Vendas</th><th>ROAS</th>';
+    var cabP = '<th></th><th>Verba</th><th>Inscritos</th><th>CPL</th><th>MQL</th><th>Custo por MQL</th><th>Pesquisa</th><th>Vendas</th><th>ROAS</th>';
     h += '<section class="bloco"><header class="vg-cabeca"><h2>Tráfego pago</h2></header>' +
       '<h3 class="ev-h3">Por campanha</h3><div class="tabela-rolagem"><table class="tabela c-tabela mk-qual ev-canais"><thead><tr><th>Campanha</th>' + cabP + '</tr></thead><tbody>' +
       camps.map(function (c) { return linP('<span class="mk-cn" title="' + esc(c.nome) + '">' + esc(c.nome) + '</span>', c, cmMedio); }).join('') + '</tbody></table></div>' +
-      '<h3 class="ev-h3">Por conjunto de anúncios</h3><div class="tabela-rolagem"><table class="tabela c-tabela mk-qual ev-canais"><thead><tr><th>Conjunto</th>' + cabP + '</tr></thead><tbody>' +
+      '<h3 class="ev-h3">Por conjunto de anúncios</h3>' + evBarrasCusto(conjs, cmMedio) + '<div class="tabela-rolagem"><table class="tabela c-tabela mk-qual ev-canais"><thead><tr><th>Conjunto</th>' + cabP + '</tr></thead><tbody>' +
       conjs.map(function (c) { return linP('<span class="mk-cn" title="' + esc(c.nome) + '">' + esc(c.nome) + '</span><small>' + esc(c.camp) + '</small>', c, cmMedio); }).join('') + '</tbody></table></div>' +
-      '<p class="nota">Verba e leads casam pelo nome: utm_campaign com a campanha da Meta (aceita prefixo novo no nome, como LMT) e utm_term com o conjunto. Conjunto com o mesmo nome em mais de uma campanha soma tudo numa linha.</p>' +
-      '<h3 class="ev-h3">Por anúncio (sem verba: a Meta não manda custo por anúncio aqui)</h3><div class="tabela-rolagem"><table class="tabela c-tabela mk-qual ev-canais"><thead><tr><th>Anúncio</th><th>Leads</th><th>MQL<span>% dos leads</span></th><th>Pesquisa</th>' + (houve ? '<th>Aplicou</th>' : '') + '<th>Vendas</th></tr></thead><tbody>' +
-      anuncios.map(function (a) { return '<tr><th><span class="mk-cn" title="' + esc(a.k) + '">' + esc(a.k) + '</span></th><td>' + int(a.n) + '</td><td>' + int(a.mql) + '<span class="vg-tx">' + pct(div(a.mql, a.n)) + '</span></td><td>' + pct(div(a.pesq, a.n)) + '</td>' + (houve ? '<td>' + pct(div(a.apl, a.n)) + '</td>' : '') + '<td>' + int(a.v) + '</td></tr>'; }).join('') +
+      '<p class="nota">Verba e inscritos casam pelo nome: utm_campaign com a campanha da Meta (aceita prefixo novo no nome, como LMT) e utm_term com o conjunto. Conjunto com o mesmo nome em mais de uma campanha soma numa linha.</p>' +
+      '<h3 class="ev-h3">Por anúncio (sem verba: a Meta não manda custo por anúncio aqui)</h3><div class="tabela-rolagem"><table class="tabela c-tabela mk-qual ev-canais"><thead><tr><th>Anúncio</th><th>Inscritos</th><th>MQL</th><th>Pesquisa</th>' + (houve ? '<th>Aplicou</th>' : '') + '<th>Vendas</th></tr></thead><tbody>' +
+      anuncios.map(function (a) { return '<tr><th><span class="mk-cn" title="' + esc(a.k) + '">' + esc(a.k) + '</span></th><td>' + int(a.n) + '</td><td>' + cel(a.mql, a.n) + '</td><td>' + cel(a.pesq, a.n) + '</td>' + (houve ? '<td>' + cel(a.apl, a.n) + '</td>' : '') + '<td>' + int(a.v) + '</td></tr>'; }).join('') +
       '</tbody></table></div></section>';
     return h;
   }
+  // Colunas verticais de custo por MQL por conjunto, com a média do tráfego como linha.
+  function evBarrasCusto(conjs, media) {
+    var cs = conjs.filter(function (c) { return c.verba >= 30; });
+    if (cs.length < 2 || !media) return '';
+    var vals = cs.map(function (c) { return c.mql ? c.verba / c.mql : null; });
+    var max = Math.max.apply(null, vals.filter(function (v) { return v != null; }).concat([media])) * 1.15;
+    return '<div class="ev-custo"><div class="ev-custo-media" style="bottom:' + (38 + media / max * 200).toFixed(0) + 'px"><span>média ' + usd(media) + '</span></div>' + cs.map(function (c, i) {
+      var v = vals[i], cls = v == null ? 'sem' : v <= media * 0.8 ? 'bom' : v >= media * 1.25 ? 'ruim' : 'ok';
+      return '<div class="ev-custo-col"' + evTip(['<b>' + esc(c.nome) + '</b>', 'Verba: ' + usd0(c.verba), 'Inscritos: ' + int(c.n) + ' · MQL: ' + int(c.mql), 'Custo por MQL: ' + (v == null ? 'sem MQL' : usd(v))]) + '>' +
+        '<span class="ev-custo-v">' + (v == null ? 'sem MQL' : usd(v)) + '</span><span class="ev-custo-b ' + cls + '" style="height:' + (v == null ? 100 : v / max * 100).toFixed(1) + '%"></span>' +
+        '<span class="ev-custo-r">' + esc(c.nome.replace(/^GP2027_CAPT_LEADS_/i, '').replace(/_META_/i, ' ')) + '</span></div>';
+    }).join('') + '</div><p class="nota ev-custo-nota">Custo por MQL de cada conjunto (verde abaixo de 80% da média, vermelho acima de 125% ou sem MQL).</p>';
+  }
   function uniq(a) { var o = {}; a.forEach(function (x) { o[x] = 1; }); return Object.keys(o); }
   // Inscritos acumulados na captação contra a linha da meta (reta do 0 até a meta no último dia) e a projeção
+  // Aba Comparar eventos (doc 49): o evento escolhido contra outro, no mesmo dia de captação (ou nos mesmos dias até o evento).
+  var evCmp = { com: ler('cic-usa-evento-cmp') || '', alinhar: ler('cic-usa-evento-alinhar') || 'captacao' };
+  function evSerie(ev, L, verba, modo) {
+    // índice do dia: dia 1 = primeiro dia da captação; no modo "evento", dias que faltam para a 1ª aula (0 = dia do evento)
+    var idx = function (d) { return modo === 'evento' ? -diasEntre(d, ev.datas[0]).length + 1 : diasEntre(ev.inicio_captacao, d).length; };
+    var lim = modo === 'evento' ? ev.datas[0] : ev.fim_captacao, s = {};
+    var b = function (i) { return s[i] = s[i] || { L: 0, mql: 0, pesq: 0, pago: 0, verba: 0 }; };
+    L.forEach(function (r) { if (r.dia < ev.inicio_captacao || r.dia > lim) return; var x = b(idx(r.dia)); x.L++; if (r.mql) x.mql++; if (r.pesquisa_em) x.pesq++; if (r._pago || r.tipo === 'trafego') x.pago++; });
+    verba.forEach(function (v) { if (v.dia < ev.inicio_captacao || v.dia > lim) return; b(idx(v.dia)).verba += +v.verba || 0; });
+    var ini = modo === 'evento' ? idx(ev.inicio_captacao) : 1, fim = idx(lim);
+    var acc = { L: 0, mql: 0, pesq: 0, pago: 0, verba: 0 }, out = [];
+    for (var i = ini; i <= fim; i++) { var x = s[i] || {}; Object.keys(acc).forEach(function (k) { acc[k] += x[k] || 0; }); out.push({ i: i, L: acc.L, mql: acc.mql, pesq: acc.pesq, pago: acc.pago, verba: acc.verba }); }
+    return out;
+  }
+  function evGrafCmp(sA, sB, campo, nomeA, nomeB, fmt, ate, modo) {
+    var todos = sA.concat(sB); if (todos.length < 2) return '';
+    var xs = todos.map(function (p) { return p.i; }), minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+    var vA = sA.filter(function (p) { return p.i <= ate; }), maxY = Math.max.apply(null, vA.concat(sB).map(function (p) { return p[campo]; }).concat([1])) * 1.1;
+    var W = 560, H = 230, pl = 62, pr = 18, pt = 16, pb = 28;
+    var x = function (i) { return pl + (i - minX) / Math.max(1, maxX - minX) * (W - pl - pr); }, y = function (v) { return pt + (1 - v / maxY) * (H - pt - pb); };
+    var g = '<svg class="ev-graf" viewBox="0 0 ' + W + ' ' + H + '">';
+    [0, 0.5, 1].forEach(function (f) { var v = maxY / 1.1 * f; g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="ev-g-grade"/><text x="' + (pl - 6) + '" y="' + (y(v) + 4) + '" class="ev-g-eixo" text-anchor="end">' + fmt(v) + '</text>'; });
+    var passo = Math.ceil((maxX - minX + 1) / 8);
+    for (var i = minX; i <= maxX; i++) if ((i - minX) % passo === 0 || i === maxX) g += '<text x="' + x(i) + '" y="' + (H - 8) + '" class="ev-g-eixo" text-anchor="middle">' + (modo === 'evento' ? (i === 0 ? 'evento' : i) : 'dia ' + i) + '</text>';
+    if (ate >= minX && ate <= maxX) g += '<line x1="' + x(ate) + '" x2="' + x(ate) + '" y1="' + pt + '" y2="' + (H - pb) + '" class="ev-g-hoje"/>';
+    var linha = function (ser, cls) { return ser.length ? '<polyline points="' + ser.map(function (p) { return x(p.i).toFixed(1) + ',' + y(p[campo]).toFixed(1); }).join(' ') + '" class="' + cls + '"/>' : ''; };
+    g += linha(sB, 'ev-g-linha b') + linha(vA, 'ev-g-linha a');
+    var pts = function (ser, cls, nome) { return ser.map(function (p) { return '<circle cx="' + x(p.i).toFixed(1) + '" cy="' + y(p[campo]).toFixed(1) + '" r="5" class="ev-g-alvo"' + evTip(['<b>' + esc(nome) + '</b>', (modo === 'evento' ? (p.i === 0 ? 'dia do evento' : p.i + ' dias') : 'dia ' + p.i) + ': ' + fmt(p[campo])]) + '/>'; }).join(''); };
+    g += pts(sB, 'b', nomeB) + pts(vA, 'a', nomeA);
+    return g + '</svg>';
+  }
+  function evComparar(ev, todos) {
+    var outros = cfgEventos.filter(function (e) { return e.id !== ev.id; });
+    if (!outros.length) return '<section class="bloco"><p class="painel-msg">Só existe um evento cadastrado: nada para comparar ainda.</p></section>';
+    var evB = outros.filter(function (e) { return e.id === evCmp.com; })[0] || outros.sort(function (a, b) { return a.inicio_captacao < b.inicio_captacao ? 1 : -1; })[0];
+    var modo = evCmp.alinhar, hoje = hojeLocal();
+    var A = todos[ev.id], B = todos[evB.id];
+    var sA = evSerie(ev, A.L, A.verba, modo), sB = evSerie(evB, B.L, B.verba, modo);
+    // até onde o evento escolhido já andou (dias completos)
+    var ultA = hoje > ev.fim_captacao ? ev.fim_captacao : (hoje > ev.inicio_captacao ? somaDia(hoje, -1) : hoje);
+    var ate = modo === 'evento' ? -diasEntre(ultA, ev.datas[0]).length + 1 : diasEntre(ev.inicio_captacao, ultA).length;
+    var pA = sA.filter(function (p) { return p.i <= ate; }).slice(-1)[0] || { L: 0, mql: 0, pesq: 0, pago: 0, verba: 0 };
+    var pB = sB.filter(function (p) { return p.i <= ate; }).slice(-1)[0] || { L: 0, mql: 0, pesq: 0, pago: 0, verba: 0 };
+    var fB = sB.slice(-1)[0] || pB, fA = sA.slice(-1)[0] || pA;
+    var nomeA = ev.nome, nomeB = evB.nome, qdo = modo === 'evento' ? (ate === 0 ? 'no dia do evento' : 'a ' + Math.abs(ate) + ' dias do evento') : 'no dia ' + ate + ' de captação';
+    var dif = function (a, b, menor) { if (a == null || b == null || !b) return '-'; var d = a / b - 1, bom = menor ? d < 0 : d > 0; return '<span class="mk-var ' + (Math.abs(d) < 0.03 ? '' : bom ? 'bom' : 'ruim') + '">' + (d >= 0 ? '▲ ' : '▼ ') + pct(Math.abs(d)) + '</span>'; };
+    var lin = function (rot, a, b, f, fmt, menor) { return '<tr><th>' + rot + '</th><td><b>' + fmt(a) + '</b></td><td>' + fmt(b) + '</td><td>' + dif(a, b, menor) + '</td><td class="ev-cmp-fim">' + fmt(f) + '</td></tr>'; };
+    var fI = function (v) { return v == null ? '-' : int(v); }, fP = function (v) { return v == null ? '-' : pct(v); }, fU = function (v) { return v == null ? '-' : usd(v); }, fU0 = function (v) { return v == null ? '-' : usd0(v); };
+    var dvd = function (a, b) { return b ? a / b : null; };
+    var h = '<div class="ev-cmp-filtros"><label class="seletor">Comparar com <select id="f-evento-cmp">' + outros.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === evB.id ? ' selected' : '') + '>' + esc(e.nome + ' · ' + e.datas.map(dm).join(' e ')) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="seletor">Alinhar por <select id="f-evento-alinhar"><option value="captacao"' + (modo === 'captacao' ? ' selected' : '') + '>Dia de captação</option><option value="evento"' + (modo === 'evento' ? ' selected' : '') + '>Dias até o evento</option></select></label></div>';
+    // leitura comparativa
+    var ins = [];
+    var dL = dvd(pA.L, pB.L), dMq = dvd(pA.mql, pA.L) - dvd(pB.mql, pB.L), dCpl = dvd(dvd(pA.verba, pA.L), dvd(pB.verba, pB.L));
+    if (pB.L) ins.push(['destaque', 'Captação ' + qdo, nomeA + ' tem <b>' + int(pA.L) + '</b> inscritos contra ' + int(pB.L) + ' do ' + nomeB + ' no mesmo ponto (' + (dL >= 1 ? pct(dL - 1) + ' à frente' : pct(1 - dL) + ' atrás') + '). O ' + nomeB + ' fechou a captação com ' + int(fB.L) + '.']);
+    if (pA.L && pB.L) ins.push([dMq >= 0 ? 'acelerar' : 'corrigir', 'Qualidade', pct(dvd(pA.mql, pA.L)) + ' viram MQL, contra ' + pct(dvd(pB.mql, pB.L)) + ' no ' + nomeB + '. ' + (Math.abs(dMq) < 0.05 ? 'Público parecido.' : dMq > 0 ? 'Público mais qualificado: o comercial deve ter mais MQL por inscrito.' : 'Público menos qualificado: revise a promessa dos anúncios e a segmentação.')]);
+    if (pA.verba && pB.verba) ins.push([dCpl <= 1 ? 'acelerar' : 'corrigir', 'Custo', 'Custo por inscrito de ' + usd(pA.verba / pA.L) + ' contra ' + usd(pB.verba / pB.L) + ' (' + (dCpl <= 1 ? pct(1 - dCpl) + ' mais barato' : pct(dCpl - 1) + ' mais caro') + '). Custo por MQL: ' + fU(dvd(pA.verba, pA.mql)) + ' contra ' + fU(dvd(pB.verba, pB.mql)) + '.']);
+    if (pA.L && pB.L) { var tA = dvd(pA.pesq, pA.L), tB = dvd(pB.pesq, pB.L); ins.push([tA >= tB ? 'acelerar' : 'corrigir', 'Pesquisa', pct(tA) + ' responderam até aqui, contra ' + pct(tB) + ' no ' + nomeB + '. ' + (tA < tB ? 'Quem responde a pesquisa vai mais ao vivo: reforce o pedido nos disparos.' : 'Bom sinal para a presença ao vivo.')]); }
+    if (fB.L && ate < (sA.slice(-1)[0] || {}).i) { var proj = pB.L ? Math.round(pA.L / pB.L * fB.L) : null; if (proj) ins.push(['destaque', 'Projeção pela curva do ' + nomeB, 'Se a captação seguir o mesmo formato de curva do ' + nomeB + ', fecha com uns <b>' + int(proj) + ' inscritos</b>' + (ev.metas && ev.metas.inscritos ? ' (meta ' + int(ev.metas.inscritos) + ')' : '') + '. A curva costuma acelerar nos últimos dias antes do evento.']); }
+    var ROT = { destaque: 'Destaque', acelerar: 'A favor', corrigir: 'Atenção' };
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>' + esc(nomeA) + ' contra ' + esc(nomeB) + '</h2> ' + botaoInfo('evCmp', 'Como a comparação funciona') + '</header><div class="ev-cards">' +
+      ins.map(function (i) { return '<div class="ev-card ' + i[0] + '"><span class="ev-card-tag">' + ROT[i[0]] + '</span><b>' + i[1] + '</b><p>' + i[2] + '</p></div>'; }).join('') + '</div></section>';
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Curvas ' + (modo === 'evento' ? 'até o evento' : 'da captação') + '</h2></header><div class="ev-graf-leg"><span><i class="l a"></i>' + esc(nomeA) + '</span><span><i class="l b"></i>' + esc(nomeB) + '</span><span><i class="h"></i>hoje</span></div><div class="ev-cmp-grafs">' +
+      '<div><div class="ev-sub-tit">Inscritos acumulados</div>' + evGrafCmp(sA, sB, 'L', nomeA, nomeB, function (v) { return nf0.format(v); }, ate, modo) + '</div>' +
+      '<div><div class="ev-sub-tit">MQL acumulados</div>' + evGrafCmp(sA, sB, 'mql', nomeA, nomeB, function (v) { return nf0.format(v); }, ate, modo) + '</div>' +
+      '<div><div class="ev-sub-tit">Investimento acumulado</div>' + evGrafCmp(sA, sB, 'verba', nomeA, nomeB, function (v) { return usd0(v); }, ate, modo) + '</div>' +
+      '<div><div class="ev-sub-tit">Pesquisas respondidas</div>' + evGrafCmp(sA, sB, 'pesq', nomeA, nomeB, function (v) { return nf0.format(v); }, ate, modo) + '</div></div></section>';
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>No mesmo ponto: ' + qdo + '</h2></header><div class="tabela-rolagem"><table class="tabela c-tabela ev-cmp"><thead><tr><th></th><th>' + esc(nomeA) + '</th><th>' + esc(nomeB) + '<span>no mesmo ponto</span></th><th>Diferença</th><th class="ev-cmp-fim">' + esc(nomeB) + '<span>final da captação</span></th></tr></thead><tbody>' +
+      lin('Inscritos', pA.L, pB.L, fB.L, fI) + lin('MQL', pA.mql, pB.mql, fB.mql, fI) + lin('% MQL', dvd(pA.mql, pA.L), dvd(pB.mql, pB.L), dvd(fB.mql, fB.L), fP) +
+      lin('Pesquisa respondida', pA.pesq, pB.pesq, fB.pesq, fI) + lin('% pesquisa', dvd(pA.pesq, pA.L), dvd(pB.pesq, pB.L), dvd(fB.pesq, fB.L), fP) +
+      lin('% vindo do tráfego', dvd(pA.pago, pA.L), dvd(pB.pago, pB.L), dvd(fB.pago, fB.L), fP) +
+      lin('Investimento', pA.verba, pB.verba, fB.verba, fU0) + lin('CPL', dvd(pA.verba, pA.L), dvd(pB.verba, pB.L), dvd(fB.verba, fB.L), fU, true) +
+      lin('Custo por MQL', dvd(pA.verba, pA.mql), dvd(pB.verba, pB.mql), dvd(fB.verba, fB.mql), fU, true) +
+      '</tbody></table></div><p class="nota">Inscritos aqui contam só a captação (sem o replay). O tráfego é a parte paga dos inscritos.</p></section>';
+    // resultado final dos dois
+    var tA2 = evTotais(A.L), tB2 = evTotais(B.L), vtA = A.verba.reduce(function (s, v) { return s + (+v.verba || 0); }, 0), vtB = B.verba.reduce(function (s, v) { return s + (+v.verba || 0); }, 0);
+    var linF = function (rot, a, b, fmt) { return '<tr><th>' + rot + '</th><td>' + fmt(a) + '</td><td>' + fmt(b) + '</td></tr>'; };
+    var cv = function (a, b) { return b ? a / b : null; };
+    h += '<section class="bloco"><header class="vg-cabeca"><h2>Funil completo (até hoje)</h2></header><div class="tabela-rolagem"><table class="tabela c-tabela ev-cmp ev-cmp-f"><thead><tr><th></th><th>' + esc(nomeA) + '</th><th>' + esc(nomeB) + '</th></tr></thead><tbody>' +
+      linF('Inscritos (com replay)', tA2.L, tB2.L, fI) + linF('Pesquisa', cv(tA2.pesq, tA2.L), cv(tB2.pesq, tB2.L), fP) + linF('Ao vivo', cv(tA2.vivo, tA2.L), cv(tB2.vivo, tB2.L), fP) +
+      linF('Aplicação (de quem foi ao vivo)', cv(tA2.apl, tA2.vivo), cv(tB2.apl, tB2.vivo), fP) + linF('MQL', cv(tA2.mql, tA2.L), cv(tB2.mql, tB2.L), fP) +
+      linF('Reuniões agendadas', tA2.ag, tB2.ag, fI) + linF('Reuniões realizadas', tA2.real, tB2.real, fI) + linF('Vendas', tA2.V, tB2.V, fI) +
+      linF('Faturamento', tA2.F, tB2.F, fU0) + linF('Cash', tA2.C, tB2.C, fU0) + linF('Investimento', vtA, vtB, fU0) + linF('ROAS', vtA ? tA2.F / vtA : null, vtB ? tB2.F / vtB : null, function (v) { return v == null ? '-' : nf2.format(v) + 'x'; }) +
+      '</tbody></table></div></section>';
+    // pareceres escritos (cic_config.evento_parecer)
+    var PAR = cfg.evento_parecer || {};
+    [evB, ev].forEach(function (e) {
+      var p = PAR[e.id]; if (!p) return;
+      h += '<section class="bloco ev-parecer"><header class="vg-cabeca"><h2>' + esc(p.titulo || 'Parecer: ' + e.nome) + '</h2><span class="ev-base">' + esc((p.autor || '') + (p.data ? ' · ' + dm(p.data) : '')) + '</span></header>' +
+        (p.blocos || []).map(function (b) { return '<div class="ev-par-bloco"><h3 class="ev-h3">' + esc(b.t) + '</h3>' + (b.p || []).map(function (x) { return '<p>' + x + '</p>'; }).join('') + '</div>'; }).join('') + '</section>';
+    });
+    return h;
+  }
   function evGrafInscritos(ev, porDia, meta, projecao) {
     var ds = diasEntre(ev.inicio_captacao, ev.fim_captacao), hoje = hojeLocal();
     if (ds.length < 2) return '';
