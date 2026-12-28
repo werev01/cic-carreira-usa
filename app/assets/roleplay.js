@@ -11,6 +11,7 @@
 
   var MODOS = { calls: 'Pelas minhas calls', escolho: 'Eu escolho', aleatorio: 'Aleatório' };
   var CAT = { dinheiro_logistica: 'dinheiro', dinheiro_medo: 'medo de gastar', parceiro_logistica: 'falar com alguém', parceiro_medo: 'falar com alguém', tempo_logistica: 'prazo', tempo_medo: 'precisa pensar', confianca: 'confiança', valor_nao_percebido: 'valor percebido', expectativa_errada: 'esperava a vaga pronta', balela: 'desculpa' };
+  var SEM_TRAVA = 1000;   // roleplay_config.limite_dia a partir deste valor = sem trava por dia
   var C = null, D = null, ST = novo();
   function novo() { return { aba: 'time', tipo: 'calls', view: 'lista', id: null, busca: '', filtro: 'todos', closer: null, dif: 2, outra: '', form: { parte: 1, perfil: null, consciencia: null, dificuldade: null, objecao: null }, pausa: {}, ocupado: false, erro: '', msgs: [], pendente: '', rascunho: '' }; }
 
@@ -105,7 +106,7 @@
   function vTreinar() {
     var acabou = D.op.usados >= D.op.limite, aberto = meus().filter(function (t) { return t.status !== 'fim'; })[0], h = '';
     if (aberto) h += '<div class="c-banner"><div><b>Você tem um treino em andamento com ' + esc(aberto.lead) + '</b> (' + esc(aberto.parte) + '). <a href="#" class="lk" data-rp="abrir" data-v="' + aberto.id + '">Continuar</a></div></div>';
-    h += '<p class="rp-uso">Hoje: <b>' + D.op.usados + ' de ' + D.op.limite + '</b> treinos' + (acabou ? '. Você já fez os treinos de hoje, amanhã tem mais.' : '') + '</p>';
+    h += '<p class="rp-uso">Hoje: <b>' + D.op.usados + (D.op.limite >= SEM_TRAVA ? '' : ' de ' + D.op.limite) + '</b> treino' + (D.op.limite >= SEM_TRAVA && D.op.usados === 1 ? '' : 's') + (acabou ? '. Você já fez os treinos de hoje, amanhã tem mais.' : '') + '</p>';
     h += '<div class="rp-tipos" role="group" aria-label="Tipo de treino">' + [['calls', gestor() ? 'Pelas calls do closer' : MODOS.calls, 'Call inteira, a partir de uma call real'], ['escolho', MODOS.escolho, 'Call inteira ou só um trecho'], ['aleatorio', MODOS.aleatorio, 'Call inteira, tudo às cegas']].map(function (o) {
       return '<button type="button" class="rp-tipo' + (ST.tipo === o[0] ? ' on' : '') + '" data-rp="tipo" data-v="' + o[0] + '" aria-pressed="' + (ST.tipo === o[0]) + '"><b>' + o[1] + '</b><span>' + o[2] + '</span></button>';
     }).join('') + '</div>';
