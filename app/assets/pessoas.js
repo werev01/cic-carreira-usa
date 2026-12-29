@@ -679,7 +679,7 @@
      ====================================================================== */
   function fazerHtml(id) {
     var g = [], cl = D.ehCloser[id], minhas = function (cat) { return pendencias().filter(function (p) { return p[0] === cat && daPessoa(p, id); }); };
-    var item = function (rot, frase, sev, its, num) { var n = num != null ? num : (its && its.length); g.push({ titulo: '<span class="p-faz"><b>' + rot + '</b>' + frase + '</span>', cels: [n ? '<span class="c-badge ' + sev + '">' + n + '</span>' : (num === 0 ? '<span class="c-badge s-bom">✓</span>' : '')], filhos: (its || []).map(function (p) { var h = lk(p[0], p[1]) + ' <small style="color:var(--texto-2)">' + esc(p[2]) + '</small>'; return [p[3] ? '<span class="p-feito"><span class="p-feito-ck">✓</span>' + h + '</span>' : h, '']; }) }); };
+    var item = function (rot, frase, sev, its, num) { var n = num != null ? num : (its && its.length); g.push({ titulo: '<span class="p-faz"><b>' + rot + '</b>' + frase + '</span>', cels: [n ? '<span class="c-badge ' + sev + '">' + n + '</span>' : (num === 0 ? '<span class="c-badge s-bom">✓</span>' : '')], filhos: (its || []).map(function (p) { var h = lk(p[0], p[1]) + ' <small style="color:var(--texto-2)">' + esc(p[2]) + '</small>'; return [p[3] ? '<span class="p-resolvido"><span class="p-resolvido-ck">✓</span>' + h + '</span>' : h, '']; }) }); };
     var pe = function (l) { return l.map(function (p) { return [p[2], p[3], p[4]]; }); }, pl = function (n, s, p2) { return n === 1 ? s : p2; };
     if (cl) {
       var ct = D.abertosFinais.filter(function (n) { return n.vendedor_reuniao === id && OPC.etapas.contrato.indexOf(n.stage_id) >= 0; });
