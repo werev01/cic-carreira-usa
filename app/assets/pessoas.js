@@ -770,15 +770,15 @@
     // opção B (Japa, 29/12): sem tarefa e já passou a checagem dos lembretes (3 h antes, com 30 min de folga da rodada) = o lead respondeu
     var agoraBR = new Date().getTime(), passouChecagem = function (n) { var hh = horaCall(n); if (!hh) return false; var ini = new Date(D.hoje + 'T' + hh + ':00-03:00').getTime(); return agoraBR >= ini - OPC.checagemLembreteMin * 6e4; };
     var mh2 = metaDoDia(D.hoje), agH2 = agendaDoDia(D.hoje);
-    // realizadas (Japa, 29/12): reuniões que a pessoa agendou (Pré-vendas da reunião), contadas pelo dia da reunião
+    // realizadas (29/12): reuniões que a pessoa agendou e as da IA SDR (Pré-vendas da reunião), contadas pelo dia da reunião
     var pl2 = function (n, a, b) { return n === 1 ? a : b; };
-    var realiz = function (ini, fim) { var t = { ag: 0, re: 0, ns: 0 }; D.neg.forEach(function (n) { if (n.pre_vendas_reuniao !== id || !n.data_reuniao || n.data_reuniao < ini || n.data_reuniao > fim) return; t.ag++; if (n.reuniao_realizada === OPC.realizada.sim) t.re++; if (n.reuniao_realizada === OPC.realizada.noshow) t.ns++; }); return t; };
+    var realiz = function (ini, fim) { var t = { ag: 0, re: 0, ns: 0, ia: 0 }; D.neg.forEach(function (n) { if ((n.pre_vendas_reuniao !== id && !ehIA(n)) || !n.data_reuniao || n.data_reuniao < ini || n.data_reuniao > fim) return; t.ag++; if (n.reuniao_realizada === OPC.realizada.sim) { t.re++; if (ehIA(n)) t.ia++; } if (n.reuniao_realizada === OPC.realizada.noshow) t.ns++; }); return t; };
     var rHoje = realiz(D.hoje, D.hoje), rSem = realiz(ps.ini, D.hoje);
     h += '<div class="kpis">' + kpi(nomeAg + ' hoje', int(agh), 'feitos por você hoje') + kpi(nomeAg + ' na semana', int(w), pj == null ? '' : 'no ritmo atual termina em <b>' + pj + '</b>') +
       kpi('Agenda dos closers hoje', int(agH2) + (mh2 ? ' <small>de ' + mh2 + '</small>' : ''), mh2 ? (agH2 >= mh2 ? 'meta do dia batida' : 'faltam ' + (mh2 - agH2) + ' para a meta do time') : 'dia sem meta') +
       kpi('Reuniões de hoje para acompanhar', int(mq.length), int(mq.length - mqIA) + ' suas · ' + int(mqIA) + ' da IA') +
-      kpi('Realizadas hoje', int(rHoje.re), int(rHoje.ag) + pl2(rHoje.ag, ' reunião sua marcada', ' reuniões suas marcadas') + ' para hoje' + (rHoje.ns ? ' · ' + int(rHoje.ns) + ' no-show' : '')) +
-      kpi('Realizadas na semana', int(rSem.re), int(rSem.ag) + pl2(rSem.ag, ' reunião sua', ' reuniões suas') + ' de ' + ddmm(ps.ini) + ' até hoje' + (rSem.ns ? ' · ' + int(rSem.ns) + ' no-show' : '')) + '</div>';
+      kpi('Realizadas hoje', int(rHoje.re), int(rHoje.re - rHoje.ia) + ' suas · ' + int(rHoje.ia) + ' da IA, de ' + int(rHoje.ag) + pl2(rHoje.ag, ' marcada', ' marcadas') + (rHoje.ns ? ' · ' + int(rHoje.ns) + ' no-show' : '')) +
+      kpi('Realizadas na semana', int(rSem.re), int(rSem.re - rSem.ia) + ' suas · ' + int(rSem.ia) + ' da IA, de ' + int(rSem.ag) + pl2(rSem.ag, ' marcada', ' marcadas') + ' desde ' + ddmm(ps.ini) + (rSem.ns ? ' · ' + int(rSem.ns) + ' no-show' : '')) + '</div>';
     h += fazerHtml(id);
     h += secao('Reuniões de hoje para acompanhar', 'as que você marcou e as da IA SDR', mq.length ? tabela('lista p-fixa', C([['Horário', 'n'], 'Lead', 'Closer', 'Agendado por', 'Presença', 'Situação']), mq.slice().sort(porHora).map(function (n) {
       var cf = confPor[n.id] || (passouChecagem(n) ? 'lead' : '');
