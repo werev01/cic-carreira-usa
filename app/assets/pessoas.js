@@ -800,21 +800,35 @@
      (os que ele perdeu e os que a IA SDR perdeu), com etapa e motivo, filtro de dia e de motivo e o check de "já analisei" (perdas_analise) */
   function perdidosHtml(id) {
     var u = OPC.usuarioSdr[id]; if (!u) return '';
-    var dia = ST.perdaDia || D.hoje, mot = ST.perdaMotivo || '';
+    // filtro de dia (29/12): Hoje, Ontem ou Personalizado (com o campo de data)
+    var modo = ST.perdaModo || 'hoje', ontem = soma(D.hoje, -1);
+    var dia = modo === 'ontem' ? ontem : (modo === 'outro' ? (ST.perdaDia || ontem) : D.hoje), mot = ST.perdaMotivo || '';
     var doDia = D.neg.filter(function (n) { return n.status === 'lost' && n.owner_id === u && diaLocal(n.lost_time) === dia && n.lost_reason !== '[aut] Teste'; })
       .sort(function (a, b) { return a.lost_time < b.lost_time ? 1 : -1; });
     var cont = {}; doDia.forEach(function (n) { var m = n.lost_reason || 'Sem motivo'; cont[m] = (cont[m] || 0) + 1; });
     var lista = doDia.filter(function (n) { return !mot || (n.lost_reason || 'Sem motivo') === mot; });
     var feitos = lista.filter(function (n) { return D.analise[String(n.id)]; }).length;
     var hora = function (ts) { try { return new Intl.DateTimeFormat('pt-BR', { timeZone: D.cfg.fuso || 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(ts)); } catch (e) { return '-'; } };
-    var filtros = '<div class="p-perdas-filtros"><label>Dia <input type="date" value="' + dia + '" max="' + D.hoje + '" onchange="PP.setPerdaDia(this.value)"></label>' +
+    var bt = function (v, rot) { return '<button type="button" class="p-perdas-bt' + (modo === v ? ' ativo' : '') + '" onclick="PP.setPerdaModo(\'' + v + '\')">' + rot + '</button>'; };
+    var filtros = '<div class="p-perdas-filtros"><div class="p-perdas-dias">' + bt('hoje', 'Hoje') + bt('ontem', 'Ontem') + bt('outro', 'Personalizado') + '</div>' +
+      (modo === 'outro' ? '<input type="date" value="' + dia + '" max="' + D.hoje + '" onchange="PP.setPerdaDia(this.value)">' : '<span class="p-perdas-data">' + ddmm(dia) + '</span>') +
       '<label>Motivo <select onchange="PP.setPerdaMotivo(this.value)"><option value="">Todos (' + doDia.length + ')</option>' +
       Object.keys(cont).sort(function (a, b) { return cont[b] - cont[a]; }).map(function (m) { return '<option value="' + esc(m) + '"' + (m === mot ? ' selected' : '') + '>' + esc(m) + ' (' + cont[m] + ')</option>'; }).join('') + '</select></label></div>';
-    var corpo = lista.length ? tabela('lista p-fixa', C([['Analisado', 'n'], ['Hora', 'n'], 'Lead', 'Funil', 'Etapa em que perdeu', 'Motivo']), lista.map(function (n) {
+    var corpo = lista.length ? '<div class="tabela-rolagem"><table class="tabela lista p-perdas"><colgroup><col class="c-ck"><col class="c-hora"><col class="c-lead"><col class="c-funil"><col class="c-etapa"><col class="c-motivo"></colgroup>' +
+      '<thead><tr><th title="Analisado">✓</th><th>Hora</th><th>Lead</th><th>Funil</th><th>Etapa em que perdeu</th><th>Motivo</th></tr></thead><tbody>' + lista.map(function (n) {
       var an = D.analise[String(n.id)];
-      return '<tr' + (an ? ' class="p-linha-feita"' : '') + '><td class="n"><input type="checkbox"' + (an ? ' checked' : '') + ' title="' + (an ? esc('Analisado por ' + an.analisado_por) : 'Marcar como analisado') + '" onchange="PP.analisa(this,' + n.id + ')"></td><td class="n">' + hora(n.lost_time) + '</td><td>' + lk(n.id, n.titulo) + '</td><td>' + esc(OPC.nomeFunil[n.pipeline_id] || '-') + '</td><td>' + esc(OPC.etapaNome[n.stage_id] || ('etapa ' + n.stage_id)) + '</td><td>' + esc(n.lost_reason || 'Sem motivo') + '</td></tr>';
-    })) : '<p class="p-par" style="margin:0">Nenhum lead perdido ' + (dia === D.hoje ? 'hoje' : 'em ' + ddmm(dia)) + (mot ? ' com esse motivo' : '') + '.</p>';
-    return secao('Leads perdidos para analisar' + (lista.length ? ' <span class="p-conta p-conta-n">analisados ' + feitos + ' de ' + lista.length + '</span>' : ''), 'todos os negócios seus perdidos no dia, por você ou pela IA SDR', filtros + corpo);
+      return '<tr' + (an ? ' class="p-linha-feita"' : '') + '><td class="c-ck"><input type="checkbox"' + (an ? ' checked' : '') + ' title="' + (an ? esc('Analisado por ' + an.analisado_por) : 'Marcar como analisado') + '" onchange="PP.analisa(this,' + n.id + ')"></td><td class="c-hora">' + hora(n.lost_time) + '</td><td>' + lk(n.id, n.titulo) + '</td><td>' + esc(OPC.nomeFunil[n.pipeline_id] || '-') + '</td><td>' + esc(OPC.etapaNome[n.stage_id] || ('etapa ' + n.stage_id)) + '</td><td>' + esc(n.lost_reason || 'Sem motivo') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="p-par" style="margin:0">Nenhum lead perdido ' + (dia === D.hoje ? 'hoje' : dia === ontem ? 'ontem' : 'em ' + ddmm(dia)) + (mot ? ' com esse motivo' : '') + '.</p>';
+    return '<div id="pp-perdas">' + secao('Leads perdidos para analisar' + (lista.length ? ' <span class="p-conta p-conta-n">analisados ' + feitos + ' de ' + lista.length + '</span>' : ''), 'todos os negócios seus perdidos no dia, por você ou pela IA SDR', filtros + corpo) + '</div>';
+  }
+  // redesenha sem a tela pular: mantém o elemento âncora no mesmo lugar da tela (29/12)
+  function desenharNoLugar(ancora) {
+    var el = document.getElementById(ancora), antes = el ? el.getBoundingClientRect().top : null;
+    desenhar();
+    var novo = document.getElementById(ancora); if (antes == null || !novo) return;
+    var dif = novo.getBoundingClientRect().top - antes; if (!dif) return;
+    var sc = novo.parentElement; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    if (sc && sc !== document.body) sc.scrollTop += dif; else window.scrollBy(0, dif);
   }
   function vDesemp(id) {
     var tipo = ST.dtipo, cl = D.ehCloser[id];
@@ -1143,8 +1157,9 @@
     setWT: function (v) { ST.wtipo = v; ST.wini = null; desenhar(); },
     setWQ: function (v) { ST.wini = v; desenhar(); },
     setDT: function (v) { ST.dtipo = v; ST.dini = null; desenhar(); },
-    setPerdaDia: function (v) { ST.perdaDia = v || null; ST.perdaMotivo = ''; desenhar(); },
-    setPerdaMotivo: function (v) { ST.perdaMotivo = v; desenhar(); },
+    setPerdaModo: function (v) { ST.perdaModo = v; ST.perdaMotivo = ''; desenharNoLugar('pp-perdas'); },
+    setPerdaDia: function (v) { ST.perdaDia = v || null; ST.perdaMotivo = ''; desenharNoLugar('pp-perdas'); },
+    setPerdaMotivo: function (v) { ST.perdaMotivo = v; desenharNoLugar('pp-perdas'); },
     analisa: function (el, negId) {
       var liga = el.checked; el.disabled = true;
       var req = liga ? sb.from('perdas_analise').insert({ negocio_id: negId }).select('negocio_id,analisado_por,analisado_em')
@@ -1152,7 +1167,7 @@
       req.then(function (r) {
         if (r.error && !(liga && r.error.code === '23505')) { el.checked = !liga; el.disabled = false; falhou(r.error); return; }
         if (liga) D.analise[String(negId)] = (r.data && r.data[0]) || { negocio_id: negId, analisado_por: '' }; else delete D.analise[String(negId)];
-        desenhar();
+        desenharNoLugar('pp-perdas');
       });
     },
     setDQ: function (v) { ST.dini = v; desenhar(); },
