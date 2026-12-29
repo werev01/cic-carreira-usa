@@ -264,3 +264,7 @@
 /* itens resolvidos no Meu dia (29/12): continuam na tela, com check e sem destaque */
 .p-resolvido { opacity: .5; } .p-resolvido a { color: inherit; } .p-resolvido-ck { color: var(--ok, #4f6b4a); font-weight: 700; margin-right: 6px; }
 tr.p-linha-feita td, tr.p-linha-feita th { opacity: .5; } tr.p-linha-feita:hover td { opacity: .8; }
+/* leads perdidos para analisar (29/12) */
+.p-perdas-filtros { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; font-size: 13px; color: var(--texto-2); }
+.p-perdas-filtros label { display: flex; gap: 8px; align-items: center; }
+.p-perdas-filtros input, .p-perdas-filtros select { font: inherit; color: var(--texto, #1f2b38); padding: 5px 8px; border: 1px solid #ddd3ce; border-radius: 4px; background: #fff; max-width: 380px; }

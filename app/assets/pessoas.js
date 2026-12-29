@@ -22,7 +22,12 @@
     nomeEtapa: { 10: 'Reunião Realizada', 24: 'Reunião Realizada', 11: 'Negociação', 25: 'Negociação', 12: 'Contrato', 26: 'Contrato', 6: 'Entrada' },
     nomeEtapaSdr: { 7: 'Triagem', 8: 'Aguardando Agendar', 9: 'Reunião Agendada', 13: 'Em Contato', 21: 'Em Contato', 22: 'Aguardando Agendamento', 23: 'Reunião Agendada' },
     realizada: { sim: 72, nao: 73, noshow: 74, remarcada: 75, cancelada: 76 },
-    checagemLembreteMin: 150,   // fluxo dos lembretes: checa a resposta 3 h antes da call, em rodadas de 30 min (horas_aviso_sem_confirmacao, janela_min)
+    checagemLembreteMin: 150,
+    // nome de todas as etapas (funis 2 Aplicação, 4 Webinar e 6 Lançamento), para dizer em que etapa o lead foi perdido
+    etapaNome: { 6: '0. Entrada', 13: '1. Conexão/Em Contato', 7: '2. Triagem/Qualificação', 8: '3. Aguardando Agendar', 9: '4. Reunião Agendada', 10: '5. Reunião Realizada', 11: '6. Negociação', 12: '7. Contrato',
+      18: '0. Inscritos', 27: '1. Responderam Pesquisa', 19: '2. Participantes', 20: '3. Aplicaram', 33: '4. Sinal Pago', 34: '5. Entrada Wpp', 35: 'Triagem/Qualificação', 21: '6. Conexão/Em Contato', 22: '7. Aguardando Agendamento', 23: '8. Reunião Agendada', 24: '9. Reunião Realizada', 25: '10. Negociação', 26: '11. Contrato',
+      36: '0. Inscritos', 37: '1. Responderam Pesquisa', 38: '2. Participantes', 40: '3. Aplicaram', 41: '4. Carrinho Abandonado', 42: '5. Compra Recusada', 43: '6. Compra Aprovada', 49: '7. Conexão/Em Contato', 44: '8. Aguardando Agendamento', 45: '9. Reunião Agendada', 46: '10. Reunião Realizada', 47: '11. Negociação', 48: '12. Contrato' },
+    nomeFunil: { 2: 'Aplicação', 3: 'Base ML2', 4: 'Webinar', 5: 'CS', 6: 'Lançamento' },   // fluxo dos lembretes: checa a resposta 3 h antes da call, em rodadas de 30 min (horas_aviso_sem_confirmacao, janela_min)
     diasParado: 5,                   // dias úteis na etapa para contar como parado
     metaAgendamentosDiaTime: 20,     // meta do time (report do Slack, doc 36); SDR ainda sem meta individual
     metaReunioesDia: { util: 20, sabado: 8 },   // reuniões na agenda dos closers por dia (placar do Slack, doc 36); domingo e feriado sem meta
@@ -227,7 +232,8 @@
       q(sb.from('vw_atividades').select('id,tipo,assunto,negocio_id,owner_id,closer_opcao,data,inicio_em,hora_brt,data_brt,feita,meet_url,lead,pessoa_id').or('feita.eq.false,data.gte.' + soma(hoje0, -3)).limit(10000)).catch(function () { return []; }),
       q(sb.from('pessoas_checklist').select('pessoa_opcao,item').eq('dia', hoje0)).catch(function () { return []; }),
       q(sb.from('pessoas_combinados').select('id,pessoa_opcao,texto,feito,feito_em,criado_em').is('excluido_em', null).order('criado_em')).catch(function () { return []; }),
-      q(sb.rpc('agenda_reunioes', { p_ini: hoje0, p_fim: soma(hoje0, 10) })).catch(function () { return []; })
+      q(sb.rpc('agenda_reunioes', { p_ini: hoje0, p_fim: soma(hoje0, 10) })).catch(function () { return []; }),
+      q(sb.from('perdas_analise').select('negocio_id,analisado_por,analisado_em').limit(20000)).catch(function () { return []; })
     ]).then(function (rr) {
       var d = { em: Date.now(), cfg: { fuso: 'America/Sao_Paulo' }, naoUteis: [], ini: ini, fim: fim };
       rr[0].forEach(function (c) { d.cfg[c.chave] = c.valor; });
@@ -250,6 +256,7 @@
       d.check = {}; rr[12].forEach(function (c) { d.check[c.pessoa_opcao + '|' + c.item] = true; });
       d.comb = rr[13];
       d.agenda = {}; (rr[14] || []).forEach(function (x) { d.agenda[String(x.dia).slice(0, 10)] = N(x.reunioes); });
+      d.analise = {}; (rr[15] || []).forEach(function (x) { d.analise[String(x.negocio_id)] = x; });
       // mesma régua de nota (rubrica_nota, migration 0028): V04 segue a régua da V03 e entra junto
       var regua = function (c) { return c.rubrica_nota || c.prompt_versao; };
       var versoes = rr[9].map(regua).filter(Boolean).sort().reverse();
@@ -786,7 +793,28 @@
       return '<tr' + (resolvida ? ' class="p-linha-feita"' : '') + '>' + celHora(n) + '<td>' + lk(n.id, n.titulo) + '</td><td>' + esc(D.ehCloser[n.vendedor_reuniao] ? D.ehCloser[n.vendedor_reuniao].nome : '-') + '</td><td>' + (ehIA(n) ? 'IA SDR' : 'Você') + '</td><td>' +
         (cf === 'abre' ? '<span class="c-badge s-ruim">confirmar</span>' : cf === 'feita' ? '<span class="c-badge s-bom" title="Tarefa de confirmação concluída no Pipedrive">✓ confirmado</span>' : cf === 'lead' ? '<span class="c-badge s-bom" title="O lead respondeu aos lembretes (nenhuma tarefa de confirmação foi criada)">✓ confirmado</span>' : '<span style="color:var(--texto-2)">-</span>') + '</td><td>' + sitCall(n) + '</td></tr>'; })) +
       '<p class="nota">Presença: "confirmar" quando a IA criou a tarefa de confirmação (o lead não respondeu aos lembretes) e ela está aberta. "Confirmado" quando essa tarefa foi concluída no Pipedrive ou quando já passou a checagem de 3 horas antes da call sem a IA criar tarefa (o lead respondeu aos lembretes). Reuniões confirmadas, realizadas ou canceladas ficam sem destaque. A tela atualiza a cada 10 minutos.</p>' : '<p class="p-par" style="margin:0">Nenhuma reunião sua ou da IA para hoje.</p>');
+    h += perdidosHtml(id);
     return h + checklistHtml(id, s.cad);
+  }
+  /* LEADS PERDIDOS PARA ANALISAR (Japa, 29/12): todos os negócios perdidos no dia em que o SDR é o dono no Pipedrive
+     (os que ele perdeu e os que a IA SDR perdeu), com etapa e motivo, filtro de dia e de motivo e o check de "já analisei" (perdas_analise) */
+  function perdidosHtml(id) {
+    var u = OPC.usuarioSdr[id]; if (!u) return '';
+    var dia = ST.perdaDia || D.hoje, mot = ST.perdaMotivo || '';
+    var doDia = D.neg.filter(function (n) { return n.status === 'lost' && n.owner_id === u && diaLocal(n.lost_time) === dia && n.lost_reason !== '[aut] Teste'; })
+      .sort(function (a, b) { return a.lost_time < b.lost_time ? 1 : -1; });
+    var cont = {}; doDia.forEach(function (n) { var m = n.lost_reason || 'Sem motivo'; cont[m] = (cont[m] || 0) + 1; });
+    var lista = doDia.filter(function (n) { return !mot || (n.lost_reason || 'Sem motivo') === mot; });
+    var feitos = lista.filter(function (n) { return D.analise[String(n.id)]; }).length;
+    var hora = function (ts) { try { return new Intl.DateTimeFormat('pt-BR', { timeZone: D.cfg.fuso || 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(ts)); } catch (e) { return '-'; } };
+    var filtros = '<div class="p-perdas-filtros"><label>Dia <input type="date" value="' + dia + '" max="' + D.hoje + '" onchange="PP.setPerdaDia(this.value)"></label>' +
+      '<label>Motivo <select onchange="PP.setPerdaMotivo(this.value)"><option value="">Todos (' + doDia.length + ')</option>' +
+      Object.keys(cont).sort(function (a, b) { return cont[b] - cont[a]; }).map(function (m) { return '<option value="' + esc(m) + '"' + (m === mot ? ' selected' : '') + '>' + esc(m) + ' (' + cont[m] + ')</option>'; }).join('') + '</select></label></div>';
+    var corpo = lista.length ? tabela('lista p-fixa', C([['Analisado', 'n'], ['Hora', 'n'], 'Lead', 'Funil', 'Etapa em que perdeu', 'Motivo']), lista.map(function (n) {
+      var an = D.analise[String(n.id)];
+      return '<tr' + (an ? ' class="p-linha-feita"' : '') + '><td class="n"><input type="checkbox"' + (an ? ' checked' : '') + ' title="' + (an ? esc('Analisado por ' + an.analisado_por) : 'Marcar como analisado') + '" onchange="PP.analisa(this,' + n.id + ')"></td><td class="n">' + hora(n.lost_time) + '</td><td>' + lk(n.id, n.titulo) + '</td><td>' + esc(OPC.nomeFunil[n.pipeline_id] || '-') + '</td><td>' + esc(OPC.etapaNome[n.stage_id] || ('etapa ' + n.stage_id)) + '</td><td>' + esc(n.lost_reason || 'Sem motivo') + '</td></tr>';
+    })) : '<p class="p-par" style="margin:0">Nenhum lead perdido ' + (dia === D.hoje ? 'hoje' : 'em ' + ddmm(dia)) + (mot ? ' com esse motivo' : '') + '.</p>';
+    return secao('Leads perdidos para analisar' + (lista.length ? ' <span class="p-conta p-conta-n">analisados ' + feitos + ' de ' + lista.length + '</span>' : ''), 'todos os negócios seus perdidos no dia, por você ou pela IA SDR', filtros + corpo);
   }
   function vDesemp(id) {
     var tipo = ST.dtipo, cl = D.ehCloser[id];
@@ -1115,6 +1143,18 @@
     setWT: function (v) { ST.wtipo = v; ST.wini = null; desenhar(); },
     setWQ: function (v) { ST.wini = v; desenhar(); },
     setDT: function (v) { ST.dtipo = v; ST.dini = null; desenhar(); },
+    setPerdaDia: function (v) { ST.perdaDia = v || null; ST.perdaMotivo = ''; desenhar(); },
+    setPerdaMotivo: function (v) { ST.perdaMotivo = v; desenhar(); },
+    analisa: function (el, negId) {
+      var liga = el.checked; el.disabled = true;
+      var req = liga ? sb.from('perdas_analise').insert({ negocio_id: negId }).select('negocio_id,analisado_por,analisado_em')
+                     : sb.from('perdas_analise').delete().eq('negocio_id', negId);
+      req.then(function (r) {
+        if (r.error && !(liga && r.error.code === '23505')) { el.checked = !liga; el.disabled = false; falhou(r.error); return; }
+        if (liga) D.analise[String(negId)] = (r.data && r.data[0]) || { negocio_id: negId, analisado_por: '' }; else delete D.analise[String(negId)];
+        desenhar();
+      });
+    },
     setDQ: function (v) { ST.dini = v; desenhar(); },
     setCM: function (v) { ST.cmes = v; desenhar(); },
     setCP: function (v) { ST.cper = v; desenhar(); },
