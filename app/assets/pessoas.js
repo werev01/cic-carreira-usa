@@ -22,6 +22,7 @@
     nomeEtapa: { 10: 'Reunião Realizada', 24: 'Reunião Realizada', 11: 'Negociação', 25: 'Negociação', 12: 'Contrato', 26: 'Contrato', 6: 'Entrada' },
     nomeEtapaSdr: { 7: 'Triagem', 8: 'Aguardando Agendar', 9: 'Reunião Agendada', 13: 'Em Contato', 21: 'Em Contato', 22: 'Aguardando Agendamento', 23: 'Reunião Agendada' },
     realizada: { sim: 72, nao: 73, noshow: 74, remarcada: 75, cancelada: 76 },
+    checagemLembreteMin: 150,   // fluxo dos lembretes: checa a resposta 3 h antes da call, em rodadas de 30 min (horas_aviso_sem_confirmacao, janela_min)
     diasParado: 5,                   // dias úteis na etapa para contar como parado
     metaAgendamentosDiaTime: 20,     // meta do time (report do Slack, doc 36); SDR ainda sem meta individual
     metaReunioesDia: { util: 20, sabado: 8 },   // reuniões na agenda dos closers por dia (placar do Slack, doc 36); domingo e feriado sem meta
@@ -382,14 +383,16 @@
   // duplicados conta uma vez). No-show conta: a reunião ocupou a agenda.
   function agendaDoDia(d) { if (D.agenda && D.agenda[d] != null) return D.agenda[d]; if (colab()) return 0; var s = {}; (D.ativ || []).forEach(function (a) { if (a.tipo === OPC.tipoPrimeiraCall && (a.data_brt || a.data) === d && (a.pessoa_id || a.negocio_id)) s[a.pessoa_id ? 'p' + a.pessoa_id : 'n' + a.negocio_id] = 1; }); return Object.keys(s).length; }
   function tarefasIA(id) {
-    var u = OPC.usuarioSdr[id], conf = [], esp = [];
+    // (29/12, Japa) as concluídas hoje continuam na lista, com check e sem destaque (confFeita, espFeita)
+    var u = OPC.usuarioSdr[id], conf = [], esp = [], confFeita = [], espFeita = [];
     (D.ativ || []).forEach(function (a) {
-      if (a.feita || a.owner_id !== u || String(a.assunto || '').indexOf(OPC.iaPrefixo) !== 0) return;
-      var dia = a.data_brt || a.data;
-      if (String(a.assunto).indexOf(OPC.iaConfirmar) === 0) { if (dia === D.hoje) conf.push(a); return; }   // confirmação de outro dia fica em Atividades vencidas (pendencias, fup)
+      if (a.owner_id !== u || String(a.assunto || '').indexOf(OPC.iaPrefixo) !== 0) return;
+      var dia = a.data_brt || a.data, ehConf = String(a.assunto).indexOf(OPC.iaConfirmar) === 0;
+      if (a.feita) { if (dia === D.hoje) (ehConf ? confFeita : espFeita).push(a); return; }
+      if (ehConf) { if (dia === D.hoje) conf.push(a); return; }   // confirmação de outro dia fica em Atividades vencidas (pendencias, fup)
       esp.push(a);
     });
-    return { conf: conf, esp: esp };
+    return { conf: conf, esp: esp, confFeita: confFeita, espFeita: espFeita };
   }
   function utcDe(s) { if (!s) return null; var t = String(s).replace(' ', 'T'); return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z'); }
   function estagnados(id) {
@@ -676,7 +679,7 @@
      ====================================================================== */
   function fazerHtml(id) {
     var g = [], cl = D.ehCloser[id], minhas = function (cat) { return pendencias().filter(function (p) { return p[0] === cat && daPessoa(p, id); }); };
-    var item = function (rot, frase, sev, its, num) { var n = num != null ? num : (its && its.length); g.push({ titulo: '<span class="p-faz"><b>' + rot + '</b>' + frase + '</span>', cels: [n ? '<span class="c-badge ' + sev + '">' + n + '</span>' : (num === 0 ? '<span class="c-badge s-bom">✓</span>' : '')], filhos: (its || []).map(function (p) { return [lk(p[0], p[1]) + ' <small style="color:var(--texto-2)">' + esc(p[2]) + '</small>', '']; }) }); };
+    var item = function (rot, frase, sev, its, num) { var n = num != null ? num : (its && its.length); g.push({ titulo: '<span class="p-faz"><b>' + rot + '</b>' + frase + '</span>', cels: [n ? '<span class="c-badge ' + sev + '">' + n + '</span>' : (num === 0 ? '<span class="c-badge s-bom">✓</span>' : '')], filhos: (its || []).map(function (p) { var h = lk(p[0], p[1]) + ' <small style="color:var(--texto-2)">' + esc(p[2]) + '</small>'; return [p[3] ? '<span class="p-feito"><span class="p-feito-ck">✓</span>' + h + '</span>' : h, '']; }) }); };
     var pe = function (l) { return l.map(function (p) { return [p[2], p[3], p[4]]; }); }, pl = function (n, s, p2) { return n === 1 ? s : p2; };
     if (cl) {
       var ct = D.abertosFinais.filter(function (n) { return n.vendedor_reuniao === id && OPC.etapas.contrato.indexOf(n.stage_id) >= 0; });
@@ -693,8 +696,11 @@
       var dA = proxDiaMeta(D.hoje), mA = metaDoDia(dA), agA = agendaDoDia(dA), fA = Math.max(0, mA - agA), rotA = dA === soma(D.hoje, 1) ? 'amanhã' : DIAS[dataDe(dA).getDay()].split('-')[0].toLowerCase();
       item('Agendar para ' + rotA + ' (' + ddmm(dA) + ')', fA ? 'Já ' + pl(agA, 'tem ', 'são ') + agA + pl(agA, ' reunião', ' reuniões') + ' na agenda. ' + pl(fA, 'Falta ', 'Faltam ') + fA + ' para as ' + mA + '.' : 'Agenda já cheia: ' + agA + ' reuniões para ' + mA + ' de meta.', fA ? 's-ok' : 's-bom', null, fA);
       var tia = tarefasIA(id);
-      if (tia.conf.length) item('Confirmar presença', tia.conf.length + pl(tia.conf.length, ' lead não respondeu', ' leads não responderam') + ' aos lembretes da IA. Liga e confirma antes da call.', 's-ruim', tia.conf.map(function (a) { return [a.negocio_id, a.lead || 'Lead sem negócio vinculado', assuntoIA(a).replace(/\s*\(.*$/, '')]; }));
-      if (tia.esp.length) item('Lead esperando você', tia.esp.length + pl(tia.esp.length, ' conversa que a IA', ' conversas que a IA') + ' passou para um humano. O lead está esperando resposta.', 's-ruim', tia.esp.map(function (a) { return [a.negocio_id, a.lead || 'Lead sem negócio vinculado', assuntoIA(a)]; }));
+      var feitaIt = function (a, txt) { return [a.negocio_id, a.lead || 'Lead sem negócio vinculado', txt, true]; };
+      if (tia.conf.length || tia.confFeita.length) item('Confirmar presença', (tia.conf.length ? tia.conf.length + pl(tia.conf.length, ' lead não respondeu', ' leads não responderam') + ' aos lembretes da IA. Liga e confirma antes da call.' : 'Tudo confirmado.') + (tia.confFeita.length ? ' ' + tia.confFeita.length + pl(tia.confFeita.length, ' já confirmada hoje.', ' já confirmadas hoje.') : ''), 's-ruim',
+        tia.conf.map(function (a) { return [a.negocio_id, a.lead || 'Lead sem negócio vinculado', assuntoIA(a).replace(/\s*\(.*$/, '')]; }).concat(tia.confFeita.map(function (a) { return feitaIt(a, 'confirmada · ' + assuntoIA(a).replace(/\s*\(.*$/, '')); })), tia.conf.length);
+      if (tia.esp.length || tia.espFeita.length) item('Lead esperando você', (tia.esp.length ? tia.esp.length + pl(tia.esp.length, ' conversa que a IA', ' conversas que a IA') + ' passou para um humano. O lead está esperando resposta.' : 'Nenhum lead esperando.') + (tia.espFeita.length ? ' ' + tia.espFeita.length + pl(tia.espFeita.length, ' resolvida hoje.', ' resolvidas hoje.') : ''), 's-ruim',
+        tia.esp.map(function (a) { return [a.negocio_id, a.lead || 'Lead sem negócio vinculado', assuntoIA(a)]; }).concat(tia.espFeita.map(function (a) { return feitaIt(a, 'resolvida · ' + assuntoIA(a)); })), tia.esp.length);
       var pr = pararamResponder(id); if (pr.length) item('Lead parou de responder', pr.length + pl(pr.length, ' lead que a IA marcou', ' leads que a IA marcou') + ' como sem resposta. Faz a última tentativa por ligação ou perde o negócio.', 's-ok', pr.map(function (n) { return [n.id, n.titulo, OPC.nomeEtapa[n.stage_id] || 'em aberto']; }));
       var jaListadas = {}; tia.conf.concat(tia.esp).forEach(function (a) { jaListadas[a.id] = 1; }); var fu2 = minhas('fup').filter(function (p) { return !jaListadas[p[6]]; }); if (fu2.length) item('Atividades vencidas', fu2.length + pl(fu2.length, ' atividade', ' atividades') + ' com data passada e ainda não ' + pl(fu2.length, 'concluída', 'concluídas') + ' no Pipedrive.', 's-ok', pe(fu2));
       var eg = estagnados(id); if (eg.length) item('Negócios estagnados', eg.length + pl(eg.length, ' negócio', ' negócios') + ' sem movimento além do prazo da etapa no Pipedrive.', 's-ok', eg.map(function (n) { return [n.id, n.titulo, n.dias_parado + ' dias sem movimento em ' + (OPC.nomeEtapaSdr[n.stage_id] || OPC.nomeEtapa[n.stage_id] || 'etapa') + ' (limite ' + OPC.diasEstagnado[n.stage_id] + ')']; }));
@@ -761,6 +767,8 @@
       if (!a.negocio_id || (a.data_brt || a.data) !== D.hoje || String(a.assunto || '').indexOf(OPC.iaConfirmar) !== 0) return;
       confPor[a.negocio_id] = confPor[a.negocio_id] === 'abre' || !a.feita ? 'abre' : 'feita';
     });
+    // opção B (Japa, 29/12): sem tarefa e já passou a checagem dos lembretes (3 h antes, com 30 min de folga da rodada) = o lead respondeu
+    var agoraBR = new Date().getTime(), passouChecagem = function (n) { var hh = horaCall(n); if (!hh) return false; var ini = new Date(D.hoje + 'T' + hh + ':00-03:00').getTime(); return agoraBR >= ini - OPC.checagemLembreteMin * 6e4; };
     var mh2 = metaDoDia(D.hoje), agH2 = agendaDoDia(D.hoje);
     // realizadas (Japa, 29/12): reuniões que a pessoa agendou (Pré-vendas da reunião), contadas pelo dia da reunião
     var pl2 = function (n, a, b) { return n === 1 ? a : b; };
@@ -773,10 +781,11 @@
       kpi('Realizadas na semana', int(rSem.re), int(rSem.ag) + pl2(rSem.ag, ' reunião sua', ' reuniões suas') + ' de ' + ddmm(ps.ini) + ' até hoje' + (rSem.ns ? ' · ' + int(rSem.ns) + ' no-show' : '')) + '</div>';
     h += fazerHtml(id);
     h += secao('Reuniões de hoje para acompanhar', 'as que você marcou e as da IA SDR', mq.length ? tabela('lista p-fixa', C([['Horário', 'n'], 'Lead', 'Closer', 'Agendado por', 'Presença', 'Situação']), mq.slice().sort(porHora).map(function (n) {
-      var cf = confPor[n.id];
-      return '<tr>' + celHora(n) + '<td>' + lk(n.id, n.titulo) + '</td><td>' + esc(D.ehCloser[n.vendedor_reuniao] ? D.ehCloser[n.vendedor_reuniao].nome : '-') + '</td><td>' + (ehIA(n) ? 'IA SDR' : 'Você') + '</td><td>' +
-        (cf === 'abre' ? '<span class="c-badge s-ruim">confirmar</span>' : cf === 'feita' ? '<span class="c-badge s-bom">confirmado</span>' : '<span style="color:var(--texto-2)">-</span>') + '</td><td>' + sitCall(n) + '</td></tr>'; })) +
-      '<p class="nota">Presença: "confirmar" quando a IA criou a tarefa de confirmação (o lead não respondeu aos lembretes) e ela está aberta; "confirmado" quando essa tarefa foi concluída no Pipedrive. A tela atualiza a cada 10 minutos.</p>' : '<p class="p-par" style="margin:0">Nenhuma reunião sua ou da IA para hoje.</p>');
+      var cf = confPor[n.id] || (passouChecagem(n) ? 'lead' : '');
+      var resolvida = cf === 'feita' || cf === 'lead' || n.reuniao_realizada === OPC.realizada.sim || n.reuniao_realizada === OPC.realizada.cancelada;
+      return '<tr' + (resolvida ? ' class="p-linha-feita"' : '') + '>' + celHora(n) + '<td>' + lk(n.id, n.titulo) + '</td><td>' + esc(D.ehCloser[n.vendedor_reuniao] ? D.ehCloser[n.vendedor_reuniao].nome : '-') + '</td><td>' + (ehIA(n) ? 'IA SDR' : 'Você') + '</td><td>' +
+        (cf === 'abre' ? '<span class="c-badge s-ruim">confirmar</span>' : cf === 'feita' ? '<span class="c-badge s-bom" title="Tarefa de confirmação concluída no Pipedrive">✓ confirmado</span>' : cf === 'lead' ? '<span class="c-badge s-bom" title="O lead respondeu aos lembretes (nenhuma tarefa de confirmação foi criada)">✓ confirmado</span>' : '<span style="color:var(--texto-2)">-</span>') + '</td><td>' + sitCall(n) + '</td></tr>'; })) +
+      '<p class="nota">Presença: "confirmar" quando a IA criou a tarefa de confirmação (o lead não respondeu aos lembretes) e ela está aberta. "Confirmado" quando essa tarefa foi concluída no Pipedrive ou quando já passou a checagem de 3 horas antes da call sem a IA criar tarefa (o lead respondeu aos lembretes). Reuniões confirmadas, realizadas ou canceladas ficam sem destaque. A tela atualiza a cada 10 minutos.</p>' : '<p class="p-par" style="margin:0">Nenhuma reunião sua ou da IA para hoje.</p>');
     return h + checklistHtml(id, s.cad);
   }
   function vDesemp(id) {
