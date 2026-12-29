@@ -5,8 +5,8 @@
  */
 (function () {
   'use strict';
-  // Só gestor por enquanto. Para liberar aos closers: incluir 'closer' aqui e ligar roleplay_config.liberado_closers.
-  var TELA = { roleplay: { rotulo: 'Roleplay com IA', desc: 'Treino de vendas por texto, com um lead simulado por IA.', descColab: '', ic: 'roleplay', papeis: ['gestor'] } };
+  // Closer treina só com roleplay_config.liberado_closers ligado (a função confere). SDR não vê.
+  var TELA = { roleplay: { rotulo: 'Roleplay com IA', desc: 'Treino de vendas por texto, com um lead simulado por IA.', descColab: '', ic: 'roleplay', papeis: ['gestor', 'closer'] } };
   if (window.CIC_ICONES) window.CIC_ICONES.roleplay = '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>';
 
   var MODOS = { calls: 'Pelas minhas calls', escolho: 'Eu escolho', aleatorio: 'Aleatório' };

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var BUILD = '2026-12-28g';
+  var BUILD = '2026-12-29a';
   var OP = window.CIC_OPERACAO || {};
   var SIMBOLO = 'M590 0 L0 0 L168 460 L4 920 L595 920 L425 460 Z M550 16 L392 460 L555 904 L106 904 L263 460 L100 16 Z';
   var TELAS = {
@@ -27,7 +27,9 @@
   if (window.CIC_PESSOAS) window.CIC_PESSOAS.telas(TELAS);
   function rotTela(k) { return papel !== 'gestor' && TELAS[k].rotuloColab ? TELAS[k].rotuloColab : TELAS[k].rotulo; }
   function telasDoPapel() {
-    return Object.keys(TELAS).filter(function (k) { return (TELAS[k].papeis || ['gestor']).indexOf(papel) >= 0; });
+    var l = Object.keys(TELAS).filter(function (k) { return (TELAS[k].papeis || ['gestor']).indexOf(papel) >= 0; });
+    // Closer e SDR entram pela "Minha tela": ela vem primeiro no menu
+    return papel === 'gestor' ? l : l.filter(function (k) { return k === 'p_colab'; }).concat(l.filter(function (k) { return k !== 'p_colab'; }));
   }
   var VISOES = { trafego: 'Tráfego', organico: 'Orgânico', geral: 'Geral' };
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
