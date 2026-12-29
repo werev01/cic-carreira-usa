@@ -1273,3 +1273,4 @@ body.imprimindo-call .tabela.lista.agrupada tr[hidden] { display: table-row !imp
 .ev-cmp td.ev-cmp-fim, .ev-cmp th.ev-cmp-fim { color: var(--texto-2); background: #faf7f5; }
 .ev-cmp-f td { font-variant-numeric: tabular-nums; }
 .ev-parecer .ev-par-bloco { margin-bottom: 10px; } .ev-parecer p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.55; color: var(--texto); max-width: 900px; }
+.tag.p-cancelada { background: #f4e7e4; color: var(--erro); }

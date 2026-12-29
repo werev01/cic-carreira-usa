@@ -21,7 +21,7 @@
     etapas: { realizada: [10, 24], negociacao: [11, 25], contrato: [12, 26], entrada: [6] },
     nomeEtapa: { 10: 'Reunião Realizada', 24: 'Reunião Realizada', 11: 'Negociação', 25: 'Negociação', 12: 'Contrato', 26: 'Contrato', 6: 'Entrada' },
     nomeEtapaSdr: { 7: 'Triagem', 8: 'Aguardando Agendar', 9: 'Reunião Agendada', 13: 'Em Contato', 21: 'Em Contato', 22: 'Aguardando Agendamento', 23: 'Reunião Agendada' },
-    realizada: { sim: 72, nao: 73, noshow: 74 },
+    realizada: { sim: 72, nao: 73, noshow: 74, remarcada: 75, cancelada: 76 },
     diasParado: 5,                   // dias úteis na etapa para contar como parado
     metaAgendamentosDiaTime: 20,     // meta do time (report do Slack, doc 36); SDR ainda sem meta individual
     metaReunioesDia: { util: 20, sabado: 8 },   // reuniões na agenda dos closers por dia (placar do Slack, doc 36); domingo e feriado sem meta
@@ -333,7 +333,7 @@
   function metaSemanalCloser(id) { var m0 = D.hoje.slice(0, 8) + '01', l = linhaPer(id, m0, fimDoMes(m0)); if (!l) return { calls: null, fat: null }; var du = N(l.dias_uteis) || uteis(m0, fimDoMes(m0)).length; return { calls: l.meta_calls == null ? null : N(l.meta_calls) / du * 5, fat: l.meta_faturamento == null ? null : N(l.meta_faturamento) / du * 5 }; }
 
   /* ---------- pendências e pipeline (Pipedrive, pelo espelho do banco) ---------- */
-  var PEND_CAT = { marcar: ['Reuniões passadas sem marcação de realizada', 's-ruim'], semcloser: ['Vendas sem closer válido', 's-ruim'], parado: ['Negócios parados depois da call', 's-ok'], noshow: ['No-show para reagendar', 's-ok'], entrada: ['Leads de ontem ainda na Entrada', 's-ok'], fup: ['Follow-ups vencidos no Pipedrive', 's-ok'] };
+  var PEND_CAT = { marcar: ['Reuniões passadas sem marcação de realizada', 's-ruim'], semcloser: ['Vendas sem closer válido', 's-ruim'], parado: ['Negócios parados depois da call', 's-ok'], noshow: ['No-show para reagendar', 's-ok'], entrada: ['Leads de dias anteriores ainda na Entrada', 's-ok'], fup: ['Follow-ups vencidos no Pipedrive', 's-ok'] };
   function pendencias() {
     if (D.pend) return D.pend;
     var out = [], negPor = {}; D.neg.forEach(function (n) { negPor[n.id] = n; });
@@ -342,7 +342,8 @@
     D.neg.forEach(function (n) {
       if (n.status === 'won') { var dw = diaLocal(n.won_time); if (dw >= m0 && dw <= D.hoje && !D.ehCloser[n.vendedor_reuniao]) out.push(['semcloser', '', n.id, n.titulo, n.vendedor_reuniao ? 'Vendedor da Reunião fora da lista de closers' : 'Vendedor da Reunião vazio']); }
       if (n.status === 'open' && n.reuniao_realizada === OPC.realizada.noshow && n.data_reuniao && n.data_reuniao >= soma(D.hoje, -7) && n.data_reuniao < D.hoje) out.push(['noshow', D.ehSdr[n.pre_vendas_reuniao] ? n.pre_vendas_reuniao : (n.vendedor_reuniao || ''), n.id, n.titulo, 'call de ' + ddmm(n.data_reuniao)]);
-      if (n.status === 'open' && OPC.etapas.entrada.indexOf(n.stage_id) >= 0) { var da = diaLocal(n.add_time); if (da >= utilAntes(D.hoje) && da < D.hoje) out.push(['entrada', 'cad:sdr', n.id, n.titulo, 'entrou ' + ddmm(da)]); }
+      // (29/12, Japa) todos os leads de dias anteriores ainda na Entrada, não só os do último dia útil
+      if (n.status === 'open' && OPC.etapas.entrada.indexOf(n.stage_id) >= 0) { var da = diaLocal(n.add_time); if (da && da < D.hoje) out.push(['entrada', 'cad:sdr', n.id, n.titulo, 'entrou ' + ddmm(da)]); }
     });
     D.abertosFinais.forEach(function (n) { if (OPC.etapas.contrato.indexOf(n.stage_id) < 0 && n.dias_etapa != null && n.dias_etapa > OPC.diasParado) out.push(['parado', n.vendedor_reuniao || '', n.id, n.titulo, n.dias_etapa + ' dias úteis em ' + (OPC.nomeEtapa[n.stage_id] || 'etapa')]); });
     // atividades abertas com data passada (tudo que não é reunião), de closers e SDRs
@@ -385,7 +386,8 @@
     (D.ativ || []).forEach(function (a) {
       if (a.feita || a.owner_id !== u || String(a.assunto || '').indexOf(OPC.iaPrefixo) !== 0) return;
       var dia = a.data_brt || a.data;
-      if (String(a.assunto).indexOf(OPC.iaConfirmar) === 0) { if (dia === D.hoje) conf.push(a); } else esp.push(a);   // confirmação de outro dia vira atividade vencida
+      if (String(a.assunto).indexOf(OPC.iaConfirmar) === 0) { if (dia === D.hoje) conf.push(a); return; }   // confirmação de outro dia fica em Atividades vencidas (pendencias, fup)
+      esp.push(a);
     });
     return { conf: conf, esp: esp };
   }
@@ -401,7 +403,15 @@
   }
   function pararamResponder(id) { var u = OPC.usuarioSdr[id]; return D.neg.filter(function (n) { return n.status === 'open' && n.owner_id === u && OPC.etapaIASemResposta.indexOf(String(n.etapa_ia)) >= 0; }); }
   function assuntoIA(a) { return String(a.assunto || '').replace(OPC.iaPrefixo, '').trim(); }
-  function sitCall(n) { if (n.reuniao_realizada === OPC.realizada.sim) return '<span class="c-badge s-bom">realizada</span>'; if (n.reuniao_realizada === OPC.realizada.noshow) return '<span class="c-badge s-ruim">no-show</span>'; if (n.status === 'lost') return '<span class="tag">perdido</span>'; return '<span class="tag">agendada</span>'; }
+  // situação da reunião pelo campo "Reunião realizada" (Japa, 29/12). O status do negócio não entra: ele pode estar perdido com a reunião realizada.
+  function sitCall(n) {
+    var r = n.reuniao_realizada, R = OPC.realizada;
+    if (r === R.sim) return '<span class="c-badge s-bom">realizada</span>';
+    if (r === R.noshow) return '<span class="c-badge s-ruim">no-show</span>';
+    if (r === R.remarcada) return '<span class="c-badge s-ok">remarcada</span>';
+    if (r === R.cancelada) return '<span class="tag p-cancelada">cancelada</span>';
+    return '<span class="tag">aguardando</span>';
+  }
 
   /* ======================================================================
      DAILY
@@ -688,7 +698,7 @@
       var pr = pararamResponder(id); if (pr.length) item('Lead parou de responder', pr.length + pl(pr.length, ' lead que a IA marcou', ' leads que a IA marcou') + ' como sem resposta. Faz a última tentativa por ligação ou perde o negócio.', 's-ok', pr.map(function (n) { return [n.id, n.titulo, OPC.nomeEtapa[n.stage_id] || 'em aberto']; }));
       var jaListadas = {}; tia.conf.concat(tia.esp).forEach(function (a) { jaListadas[a.id] = 1; }); var fu2 = minhas('fup').filter(function (p) { return !jaListadas[p[6]]; }); if (fu2.length) item('Atividades vencidas', fu2.length + pl(fu2.length, ' atividade', ' atividades') + ' com data passada e ainda não ' + pl(fu2.length, 'concluída', 'concluídas') + ' no Pipedrive.', 's-ok', pe(fu2));
       var eg = estagnados(id); if (eg.length) item('Negócios estagnados', eg.length + pl(eg.length, ' negócio', ' negócios') + ' sem movimento além do prazo da etapa no Pipedrive.', 's-ok', eg.map(function (n) { return [n.id, n.titulo, n.dias_parado + ' dias sem movimento em ' + (OPC.nomeEtapaSdr[n.stage_id] || OPC.nomeEtapa[n.stage_id] || 'etapa') + ' (limite ' + OPC.diasEstagnado[n.stage_id] + ')']; }));
-      var en = minhas('entrada'); if (en.length) item('Zerar a Entrada', en.length + ' leads de ontem ainda na Entrada. Quem responde primeiro agenda mais.', 's-ok', pe(en));
+      var en = minhas('entrada'); if (en.length) item('Zerar a Entrada', en.length + pl(en.length, ' lead de dias anteriores ainda na Entrada', ' leads de dias anteriores ainda na Entrada') + '. Quem responde primeiro agenda mais.', 's-ok', pe(en));
       var ns2 = minhas('noshow'); if (ns2.length) item('Reagendar no-show', ns2.length + pl(ns2.length, ' lead não apareceu', ' leads não apareceram') + ' e ainda não ' + pl(ns2.length, 'foi reagendado', 'foram reagendados') + '.', 's-ok', pe(ns2));
     }
     if (!g.length) return secao('O que fazer hoje', '', '<p class="p-par" style="margin:0">Nada pendente no Pipedrive agora.</p>');
@@ -709,7 +719,7 @@
       var au = x[2] ? autoCheck(id, x[2]) : null;
       if (au) { if (au.ok) feitos++; return '<li><span class="p-check' + (au.ok ? '' : ' nao') + '">' + (au.ok ? '✓' : '○') + '</span><span class="p-txt">' + esc(x[0]) + ' <small style="color:var(--texto-2)">' + esc(au.txt) + '</small></span><span class="tag" title="' + esc(x[2]) + '">Automático</span></li>'; }
       var ok = !!D.check[id + '|' + x[0]]; if (ok) feitos++;
-      if (colab()) return '<li><span class="p-check' + (ok ? '' : ' nao') + '">' + (ok ? '✓' : '○') + '</span><span class="p-txt">' + esc(x[0]) + '</span></li>';
+      // (29/12, Japa) o próprio SDR ou closer marca o checklist dele; o gestor marca de todos
       return '<li><input type="checkbox"' + (ok ? ' checked' : '') + ' onchange="PP.marca(this,\'' + id + '\',\'' + cad + '\',' + JSON.stringify(x[0]).replace(/"/g, '&quot;') + ')"><span class="p-txt">' + esc(x[0]) + '</span></li>';
     }).join('');
     return secao('Checklist do dia <span class="p-conta p-conta-n">feitas ' + feitos + ' de ' + rotina.length + '</span>', '', '<ul class="p-lista">' + li + '</ul>');
@@ -746,16 +756,27 @@
     // reuniões de hoje: as que a pessoa marcou e as da IA SDR (o SDR confirma a presença dessas também)
     var ehIA = function (n) { return (D.iaIds || []).indexOf(n.pre_vendas_reuniao) >= 0; };
     var mq = callsDoDia(D.hoje, function (n) { return n.pre_vendas_reuniao === id || ehIA(n); }), mqIA = mq.filter(ehIA).length;
-    var confPor = {}; tarefasIA(id).conf.forEach(function (a) { if (a.negocio_id) confPor[a.negocio_id] = a; });
+    // presença (Japa, 29/12): tarefa "[IA SDR] Confirmar papo" de hoje no negócio, de qualquer dono. Aberta = confirmar; concluída = confirmado.
+    var confPor = {}; (D.ativ || []).forEach(function (a) {
+      if (!a.negocio_id || (a.data_brt || a.data) !== D.hoje || String(a.assunto || '').indexOf(OPC.iaConfirmar) !== 0) return;
+      confPor[a.negocio_id] = confPor[a.negocio_id] === 'abre' || !a.feita ? 'abre' : 'feita';
+    });
     var mh2 = metaDoDia(D.hoje), agH2 = agendaDoDia(D.hoje);
+    // realizadas (Japa, 29/12): reuniões que a pessoa agendou (Pré-vendas da reunião), contadas pelo dia da reunião
+    var pl2 = function (n, a, b) { return n === 1 ? a : b; };
+    var realiz = function (ini, fim) { var t = { ag: 0, re: 0, ns: 0 }; D.neg.forEach(function (n) { if (n.pre_vendas_reuniao !== id || !n.data_reuniao || n.data_reuniao < ini || n.data_reuniao > fim) return; t.ag++; if (n.reuniao_realizada === OPC.realizada.sim) t.re++; if (n.reuniao_realizada === OPC.realizada.noshow) t.ns++; }); return t; };
+    var rHoje = realiz(D.hoje, D.hoje), rSem = realiz(ps.ini, D.hoje);
     h += '<div class="kpis">' + kpi(nomeAg + ' hoje', int(agh), 'feitos por você hoje') + kpi(nomeAg + ' na semana', int(w), pj == null ? '' : 'no ritmo atual termina em <b>' + pj + '</b>') +
       kpi('Agenda dos closers hoje', int(agH2) + (mh2 ? ' <small>de ' + mh2 + '</small>' : ''), mh2 ? (agH2 >= mh2 ? 'meta do dia batida' : 'faltam ' + (mh2 - agH2) + ' para a meta do time') : 'dia sem meta') +
-      kpi('Reuniões de hoje para acompanhar', int(mq.length), int(mq.length - mqIA) + ' suas · ' + int(mqIA) + ' da IA') + '</div>';
+      kpi('Reuniões de hoje para acompanhar', int(mq.length), int(mq.length - mqIA) + ' suas · ' + int(mqIA) + ' da IA') +
+      kpi('Realizadas hoje', int(rHoje.re), int(rHoje.ag) + pl2(rHoje.ag, ' reunião sua marcada', ' reuniões suas marcadas') + ' para hoje' + (rHoje.ns ? ' · ' + int(rHoje.ns) + ' no-show' : '')) +
+      kpi('Realizadas na semana', int(rSem.re), int(rSem.ag) + pl2(rSem.ag, ' reunião sua', ' reuniões suas') + ' de ' + ddmm(ps.ini) + ' até hoje' + (rSem.ns ? ' · ' + int(rSem.ns) + ' no-show' : '')) + '</div>';
     h += fazerHtml(id);
     h += secao('Reuniões de hoje para acompanhar', 'as que você marcou e as da IA SDR', mq.length ? tabela('lista p-fixa', C([['Horário', 'n'], 'Lead', 'Closer', 'Agendado por', 'Presença', 'Situação']), mq.slice().sort(porHora).map(function (n) {
       var cf = confPor[n.id];
       return '<tr>' + celHora(n) + '<td>' + lk(n.id, n.titulo) + '</td><td>' + esc(D.ehCloser[n.vendedor_reuniao] ? D.ehCloser[n.vendedor_reuniao].nome : '-') + '</td><td>' + (ehIA(n) ? 'IA SDR' : 'Você') + '</td><td>' +
-        (cf ? '<span class="c-badge s-ruim">confirmar</span>' : '<span style="color:var(--texto-2)">-</span>') + '</td><td>' + sitCall(n) + '</td></tr>'; })) : '<p class="p-par" style="margin:0">Nenhuma reunião sua ou da IA para hoje.</p>');
+        (cf === 'abre' ? '<span class="c-badge s-ruim">confirmar</span>' : cf === 'feita' ? '<span class="c-badge s-bom">confirmado</span>' : '<span style="color:var(--texto-2)">-</span>') + '</td><td>' + sitCall(n) + '</td></tr>'; })) +
+      '<p class="nota">Presença: "confirmar" quando a IA criou a tarefa de confirmação (o lead não respondeu aos lembretes) e ela está aberta; "confirmado" quando essa tarefa foi concluída no Pipedrive. A tela atualiza a cada 10 minutos.</p>' : '<p class="p-par" style="margin:0">Nenhuma reunião sua ou da IA para hoje.</p>');
     return h + checklistHtml(id, s.cad);
   }
   function vDesemp(id) {
